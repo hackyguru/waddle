@@ -1,0 +1,813 @@
+#![recursion_limit = "256"]
+mod agent;
+pub mod audius;
+pub mod stems;
+pub mod lyrics;
+pub mod analysis;
+pub mod automix;
+mod core;
+pub mod decode;
+pub mod engine;
+pub mod fx;
+pub mod recorder;
+pub mod sampler;
+pub mod library;
+mod mcp;
+pub mod midi;
+pub mod settings;
+pub mod songmap;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use tauri::{Emitter, Manager, State};
+
+use crate::core::{Core, DjState, LogEntry, UiState};
+use crate::engine::{Cmd, Param};
+use crate::library::{Library, Track};
+
+type CoreState<'a> = State<'a, Arc<Core>>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+#[tauri::command]
+fn get_state(core: CoreState) -> UiState {
+    core.ui_state()
+}
+
+#[tauri::command]
+fn get_log(core: CoreState) -> Vec<LogEntry> {
+    core.dj.lock().log.clone()
+}
+
+#[tauri::command]
+async fn get_library(core: CoreState<'_>) -> Result<Vec<Track>, String> {
+    Ok(core.lib.all())
+}
+
+/// Remove tracks from the library (and from the queue). Files on disk are left alone.
+#[tauri::command]
+fn remove_tracks(core: CoreState, track_ids: Vec<i64>) -> Result<usize, String> {
+    let loaded: Vec<i64> = core.engine.status().decks.iter().filter_map(|d| d.track_id).collect();
+    let ids: Vec<i64> = track_ids.into_iter().filter(|id| !loaded.contains(id)).collect();
+    core.dj.lock().queue.retain(|id| !ids.contains(id));
+    let n = core.lib.remove(&ids).map_err(err)?;
+    core.refresh_counts();
+    let _ = core.app.emit("library://changed", ());
+    Ok(n)
+}
+
+#[tauri::command]
+fn get_folders(core: CoreState) -> Vec<String> {
+    core.lib.folders()
+}
+
+/// Import files and/or folders (from the file picker or drag-and-drop).
+#[tauri::command]
+async fn import_paths(core: CoreState<'_>, paths: Vec<String>) -> Result<usize, String> {
+    let core = core.inner().clone();
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    tauri::async_runtime::spawn_blocking(move || core.add_paths(&paths)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+async fn get_waveform(core: CoreState<'_>, track_id: i64) -> Result<tauri::ipc::Response, String> {
+    core.lib.waveform(track_id).map(tauri::ipc::Response::new).ok_or_else(|| "no waveform".into())
+}
+
+#[tauri::command]
+fn get_analysis(core: CoreState, track_id: i64) -> Option<analysis::Analysis> {
+    core.lib.analysis(track_id)
+}
+
+/// Load a track. During an autopilot set, loading onto the idle deck means
+/// "play this next": it's armed to mix in at the next phrase.
+#[tauri::command]
+async fn load_deck(core: CoreState<'_>, deck: usize, track_id: i64) -> Result<Option<String>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = core.engine.status();
+        let deck = deck.min(1);
+        let autopilot = core.dj.lock().autopilot;
+        if autopilot && st.decks[st.master].playing && deck != st.master {
+            return core.play_next(track_id, true).map(Some).map_err(err);
+        }
+        if st.decks[deck].playing {
+            return Err("That deck is playing — load onto the other deck".into());
+        }
+        core.load_to_deck(deck, track_id, 0.0).map(|_| None).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn play_next(core: CoreState<'_>, track_id: i64, soon: bool) -> Result<String, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.play_next(track_id, soon)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn deck_play(core: CoreState, deck: usize) {
+    core.deck_play(deck);
+}
+
+#[tauri::command]
+fn make_stems(
+    core: CoreState,
+    track_ids: Vec<i64>,
+    part: String,
+    target_bpm: Option<f64>,
+    feel: Option<String>,
+    semitones: Option<i32>,
+    match_key_of: Option<i64>,
+) -> Result<Vec<i64>, String> {
+    let part = stems::Part::parse(&part).ok_or("part must be vocals or instrumental")?;
+    core.make_stems(&track_ids, part, target_bpm, feel.as_deref().unwrap_or("auto"), semitones, match_key_of, false)
+        .map(|v| v.into_iter().map(|x| x.1).collect())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_deck_stems(core: CoreState, deck: usize, vocals: bool, music: bool) -> Result<String, String> {
+    core.set_deck_stems(deck, vocals, music, false).map_err(err)
+}
+
+#[tauri::command]
+fn deck_eject(core: CoreState, deck: usize) {
+    core.deck_eject(deck);
+}
+
+#[tauri::command]
+fn deck_pause(core: CoreState, deck: usize) {
+    core.engine.send(Cmd::Pause(deck.min(1)));
+}
+
+#[tauri::command]
+fn deck_seek(core: CoreState, deck: usize, sec: f64) {
+    core.engine.send(Cmd::Seek { deck: deck.min(1), sec });
+}
+
+#[tauri::command]
+fn set_param(core: CoreState, deck: usize, param: Param, value: f32) {
+    core.engine.send(Cmd::SetParam { deck: deck.min(1), param, value });
+}
+
+#[tauri::command]
+fn set_crossfader(core: CoreState, value: f32) {
+    core.engine.send(Cmd::SetCrossfader(value));
+}
+
+#[tauri::command]
+fn queue_set(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
+    core.queue_tracks(track_ids, true).map_err(err)
+}
+
+#[tauri::command]
+fn queue_add(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
+    core.queue_tracks(track_ids, false).map_err(err)
+}
+
+#[tauri::command]
+fn start_set(core: CoreState) -> Result<String, String> {
+    let core = core.inner().clone();
+    let playing = core.engine.status().decks.iter().any(|d| d.playing);
+    let (empty, brief) = {
+        let dj = core.dj.lock();
+        (dj.queue.is_empty(), dj.brief.clone())
+    };
+    // the autopilot takes over both decks: per-deck queues and loops off
+    for d in 0..2 {
+        core.deck_queue_clear(d);
+        core.set_repeat(d, false);
+    }
+    if empty && !playing {
+        let has_claude = core.claude.lock().is_some();
+        if has_claude && brief.is_some() {
+            agent::spawn_set(core.clone(), brief.unwrap());
+            return Ok("Asking the AI DJ to build a set".into());
+        }
+        let all = core.lib.all();
+        let seed = automix::pick_seed(&all, brief.as_deref().unwrap_or("")).ok_or("Library is empty — add a music folder first")?;
+        core.queue_tracks(vec![seed], true).map_err(err)?;
+    }
+    core.request_start();
+    Ok("Starting".into())
+}
+
+/// Add to a deck's queue, or with `now` put it on the deck right away (blends in on the beat
+/// if the deck is playing).
+#[tauri::command]
+async fn deck_queue_add(
+    core: CoreState<'_>,
+    deck: usize,
+    track_id: i64,
+    start_bar: Option<f64>,
+    end_bar: Option<f64>,
+    label: Option<String>,
+    fade_bars: Option<f64>,
+    at: Option<usize>,
+    now: Option<bool>,
+) -> Result<String, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if now == Some(true) {
+            core.deck_play_now(deck, track_id, start_bar, end_bar, label, fade_bars, false)
+        } else {
+            core.deck_queue_add(deck, track_id, start_bar, end_bar, label, fade_bars, at, false)
+        }
+    })
+    .await
+    .map_err(err)?
+    .map_err(err)
+}
+
+#[tauri::command]
+async fn deck_skip(core: CoreState<'_>, deck: usize) -> Result<String, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.deck_skip(deck)).await.map_err(err)?.map_err(err)
+}
+
+/// A song's lyrics for the lyrics panel: state, and its lines with times. `start` = transcribe
+/// it now if it hasn't been.
+#[tauri::command]
+fn get_lyrics(track_id: i64, start: bool) -> serde_json::Value {
+    let (state, error) = lyrics::state(track_id);
+    if state == "none" && start {
+        lyrics::ensure_bg(track_id);
+    }
+    let (state, _) = lyrics::state(track_id);
+    let l = lyrics::get(track_id);
+    serde_json::json!({
+        "state": state,
+        "error": error,
+        "language": l.as_ref().and_then(|l| l.language.clone()),
+        "lines": l.as_ref().map(|l| l.lines.iter().map(|x| serde_json::json!({"text": x.text, "s": x.s, "e": x.e, "w0": x.w0, "w1": x.w1})).collect::<Vec<_>>()).unwrap_or_default(),
+        // [word, start, end] — for the lyrics under the waveforms
+        "words": l.as_ref().map(|l| l.words.iter().map(|w| serde_json::json!([w.w, w.s, w.e])).collect::<Vec<_>>()).unwrap_or_default(),
+    })
+}
+
+#[tauri::command]
+async fn find_lyric(core: CoreState<'_>, track_id: i64, phrase: String, bars: Option<f64>) -> Result<Vec<crate::core::LyricHit>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.lyric_hits(track_id, &phrase, bars)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn lyric_loop(
+    core: CoreState<'_>,
+    deck: usize,
+    track_id: i64,
+    phrase: Option<String>,
+    start_sec: Option<f64>,
+    end_sec: Option<f64>,
+    occurrence: Option<usize>,
+    bars: Option<f64>,
+    vocals_only: Option<bool>,
+) -> Result<String, String> {
+    let core = core.inner().clone();
+    let span = start_sec.zip(end_sec);
+    tauri::async_runtime::spawn_blocking(move || core.lyric_loop(deck, track_id, phrase.as_deref(), span, occurrence, bars, vocals_only, false))
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+#[tauri::command]
+fn set_loop_region(core: CoreState, deck: usize, start_sec: f64, end_sec: f64) -> Result<(f64, f64), String> {
+    core.set_loop_region(deck, start_sec, end_sec).map_err(err)
+}
+
+#[tauri::command]
+fn mix_to(core: CoreState, deck: usize, style: String, bars: Option<f64>) -> Result<String, String> {
+    let style: automix::Style = serde_json::from_value(json!(style)).map_err(|_| format!("unknown style {style}"))?;
+    core.mix_to(deck, style, bars, false).map_err(err)
+}
+
+#[tauri::command]
+fn set_loop_fade(core: CoreState, deck: usize, fade_in: f32, fade_out: f32) -> String {
+    core.set_loop_fade(deck, fade_in, fade_out, false)
+}
+
+#[tauri::command]
+fn deck_perf(core: CoreState, deck: usize, action: String, value: Option<f64>) -> Result<String, String> {
+    core.deck_perf(deck, &action, value, false).map_err(err)
+}
+
+#[tauri::command]
+fn set_fx(core: CoreState, deck: usize, kind: Option<String>, beats: Option<f32>, level: Option<f32>, on: Option<bool>, for_beats: Option<f64>) -> Result<String, String> {
+    let kind = match kind {
+        Some(k) => Some(serde_json::from_value::<fx::FxKind>(json!(k)).map_err(|_| format!("unknown effect {k}"))?),
+        None => None,
+    };
+    core.deck_fx(deck, kind, beats, level, on, for_beats, false).map_err(err)
+}
+
+#[tauri::command]
+fn grid_edit(core: CoreState, deck: usize, op: String, value: Option<f64>) -> Result<analysis::Analysis, String> {
+    core.grid_edit(deck, &op, value, false).map(|(_, a)| a).map_err(err)
+}
+
+#[tauri::command]
+fn get_playlists(core: CoreState) -> Vec<library::Playlist> {
+    core.lib.playlists()
+}
+
+#[tauri::command]
+fn playlist_create(core: CoreState, name: String, smart: Option<library::SmartRules>, tracks: Option<Vec<i64>>) -> Result<i64, String> {
+    let id = core.lib.playlist_create(name.trim(), smart.as_ref()).map_err(err)?;
+    if let Some(t) = tracks {
+        core.lib.playlist_set_tracks(id, &t).map_err(err)?;
+    }
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(id)
+}
+
+#[tauri::command]
+fn playlist_update(core: CoreState, id: i64, name: Option<String>, smart: Option<library::SmartRules>, tracks: Option<Vec<i64>>) -> Result<(), String> {
+    core.lib.playlist_update(id, name.as_deref().map(str::trim), smart.as_ref()).map_err(err)?;
+    if let Some(t) = tracks {
+        core.lib.playlist_set_tracks(id, &t).map_err(err)?;
+    }
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn playlist_delete(core: CoreState, id: i64) -> Result<(), String> {
+    core.lib.playlist_delete(id).map_err(err)?;
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn set_rating(core: CoreState, track_id: i64, stars: u8) -> Result<(), String> {
+    core.lib.set_rating(track_id, stars).map_err(err)?;
+    let _ = core.app.emit("library://changed", ());
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn sampler_bank(core: CoreState) -> Vec<Option<sampler::Slot>> {
+    core.sampler.lock().clone()
+}
+
+#[tauri::command]
+fn sampler_play(core: CoreState, slot: usize, stop: Option<bool>) {
+    core.sampler_play(slot, stop.unwrap_or(false));
+}
+
+#[tauri::command]
+fn sampler_assign(core: CoreState, slot: usize, builtin: Option<String>, file: Option<String>, clear: Option<bool>) -> Result<String, String> {
+    core.sampler_assign(slot, builtin, file, clear.unwrap_or(false)).map_err(err)
+}
+
+#[tauri::command]
+fn sampler_grab(core: CoreState, slot: usize, deck: usize, beats: f64) -> Result<String, String> {
+    core.sampler_grab(slot, deck, beats, false).map_err(err)
+}
+
+#[tauri::command]
+fn sampler_edit(core: CoreState, slot: usize, gain: Option<f32>, looped: Option<bool>, sync: Option<bool>, name: Option<String>) -> Result<(), String> {
+    core.sampler_edit(slot, gain, looped, sync, name).map_err(err)
+}
+
+#[tauri::command]
+fn sampler_volume(core: CoreState, v: f32) {
+    core.engine.send(engine::Cmd::SamplerVolume(v));
+}
+
+#[tauri::command]
+fn record(core: CoreState, on: bool) -> Result<String, String> {
+    if on { core.start_recording(false) } else { core.stop_recording(false) }.map_err(err)
+}
+
+#[tauri::command]
+fn reveal_file(path: String) -> Result<(), String> {
+    std::process::Command::new("open").arg("-R").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_manual_rate(core: CoreState, deck: usize, rate: f64) {
+    core.set_manual_rate(deck.min(1), rate.clamp(0.05, 2.0));
+}
+
+#[tauri::command]
+fn exit_loop(core: CoreState, deck: usize) -> Result<String, String> {
+    core.exit_loop(deck, false).map_err(err)
+}
+
+#[tauri::command]
+fn deck_queue_remove(core: CoreState, deck: usize, uid: u64) -> Result<(), String> {
+    core.deck_queue_remove(deck, uid).map_err(err)
+}
+
+#[tauri::command]
+fn deck_queue_move(core: CoreState, deck: usize, uid: u64, to: usize) -> Result<(), String> {
+    core.deck_queue_move(deck, uid, to).map_err(err)
+}
+
+#[tauri::command]
+fn deck_queue_clear(core: CoreState, deck: usize) {
+    core.deck_queue_clear(deck);
+}
+
+#[tauri::command]
+fn set_repeat(core: CoreState, deck: usize, on: bool) {
+    core.set_repeat(deck, on);
+}
+
+#[tauri::command]
+async fn audius_search(core: CoreState<'_>, query: String) -> Result<Vec<audius::AudiusTrack>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.audius_search(&query, 40)).await.map_err(err)?.map_err(err)
+}
+
+/// Add an Audius track to the library; resolves once it's analyzed (with its library id).
+#[tauri::command]
+async fn audius_add(core: CoreState<'_>, track: audius::AudiusTrack) -> Result<i64, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.audius_add(track)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn ai_cursor_alive(core: CoreState) {
+    *core.cursor_alive.lock() = Some(std::time::Instant::now());
+}
+
+#[tauri::command]
+fn ai_gesture_done(core: CoreState, id: u64) {
+    core.ai_gesture_done(id);
+}
+
+#[tauri::command]
+fn stop_set(core: CoreState) {
+    core.stop();
+    core.log("dj", "■ Stopped");
+}
+
+#[tauri::command]
+fn skip(core: CoreState) -> Result<String, String> {
+    core.skip().map_err(err)
+}
+
+#[tauri::command]
+fn ai_brief(core: CoreState, brief: String) -> Result<(), String> {
+    let brief = brief.trim().to_string();
+    if brief.is_empty() {
+        return Err("Describe the set you want".into());
+    }
+    let core = core.inner().clone();
+    core.dj.lock().agent_failures = 0;
+    core.log("you", brief.clone());
+    if core.claude.lock().is_none() {
+        core.dj.lock().brief = Some(brief.clone());
+        core.log("system", "Claude Code wasn't found on this Mac — using the built-in autopilot (tempo/key/keyword matching). Connect an AI from the plug icon for real DJ planning.");
+        drop(core.dj.lock());
+        let playing = core.engine.status().decks.iter().any(|d| d.playing);
+        if !playing {
+            let all = core.lib.all();
+            if let Some(seed) = automix::pick_seed(&all, &brief) {
+                core.queue_tracks(vec![seed], true).map_err(err)?;
+                core.request_start();
+            }
+        }
+        return Ok(());
+    }
+    agent::spawn_set(core, brief);
+    Ok(())
+}
+
+#[tauri::command]
+fn ai_stop(core: CoreState) {
+    agent::stop(&core);
+}
+
+#[tauri::command]
+fn set_track_bpm(core: CoreState, track_id: i64, bpm: f64) -> Result<(), String> {
+    core.lib.set_bpm(track_id, bpm).map_err(err)?;
+    let _ = core.app.emit("library://changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn connection_info(core: CoreState) -> Value {
+    let url = core::mcp_url();
+    json!({
+        "mcp_url": url,
+        "claude_path": core.claude.lock().as_ref().map(|c| c.path.to_string_lossy().to_string()),
+        "command": format!("claude mcp add --transport http waddle {url}"),
+    })
+}
+
+#[tauri::command]
+fn redetect_claude(core: CoreState) -> bool {
+    let found = agent::detect_claude();
+    let ok = found.is_some();
+    *core.claude.lock() = found;
+    ok
+}
+
+// ------------------------------------------------------------ preferences
+
+#[tauri::command]
+fn get_settings(core: CoreState) -> settings::Settings {
+    core.settings.lock().clone()
+}
+
+#[tauri::command]
+fn list_audio_devices() -> Vec<engine::DeviceInfo> {
+    engine::list_devices()
+}
+
+/// Save preferences. Re-opens the audio output only when audio settings changed.
+#[tauri::command]
+async fn save_settings(core: CoreState<'_>, settings: settings::Settings) -> Result<Option<engine::AudioInfo>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let old = core.settings.lock().clone();
+        *core.settings.lock() = settings.clone();
+        core.save_settings().map_err(err)?;
+        core.engine.send(Cmd::SetLimiter(settings.mixing.limiter));
+        core.engine.send(Cmd::SetCueMix(settings.mixing.cue_mix));
+        let ctl_changed = serde_json::to_value(&old.controller).ok() != serde_json::to_value(&settings.controller).ok();
+        if ctl_changed && (old.controller.port != settings.controller.port || old.controller.enabled != settings.controller.enabled) {
+            if let Some(c) = core.ctl.lock().as_ref() {
+                c.send(midi::CtlCmd::Reconnect);
+            }
+        }
+        let audio_changed = serde_json::to_value(&old.audio).ok() != serde_json::to_value(&settings.audio).ok();
+        if audio_changed {
+            let info = core.engine.reconfigure(settings.audio.clone())?;
+            core.log("system", format!("Audio output: {} · {} Hz · {} ch", info.device, info.sample_rate, info.channels));
+            return Ok(Some(info));
+        }
+        Ok(None)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn undo_audio_switch(core: CoreState<'_>) -> Result<(), String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.undo_audio_switch()).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn reanalyze_all(core: CoreState) -> Result<usize, String> {
+    let n = core.lib.reanalyze_all().map_err(err)?;
+    core.refresh_counts();
+    core.start_analysis();
+    Ok(n)
+}
+
+#[tauri::command]
+fn controller_status(core: CoreState) -> midi::ControllerStatus {
+    core.controller.lock().clone()
+}
+
+#[tauri::command]
+fn controller_reconnect(core: CoreState) {
+    if let Some(c) = core.ctl.lock().as_ref() {
+        c.send(midi::CtlCmd::Reconnect);
+    }
+}
+
+#[tauri::command]
+fn midi_learn(core: CoreState, action: midi::Action, deck: usize, index: u8) {
+    if let Some(c) = core.ctl.lock().as_ref() {
+        c.send(midi::CtlCmd::Learn(midi::LearnTarget { action: Some(action), deck, index }));
+    }
+}
+
+#[tauri::command]
+fn midi_cancel_learn(core: CoreState) {
+    if let Some(c) = core.ctl.lock().as_ref() {
+        c.send(midi::CtlCmd::CancelLearn);
+    }
+}
+
+#[tauri::command]
+fn midi_clear_learned(core: CoreState, index: Option<usize>) -> Result<(), String> {
+    {
+        let mut s = core.settings.lock();
+        match index {
+            Some(i) if i < s.controller.learned.len() => {
+                s.controller.learned.remove(i);
+            }
+            _ => s.controller.learned.clear(),
+        }
+    }
+    core.save_settings().map_err(err)
+}
+
+// ------------------------------------------------------------ hands-on deck actions
+
+#[tauri::command]
+fn deck_cue(core: CoreState, deck: usize, down: bool) {
+    core.deck_cue(deck.min(1), down);
+}
+
+#[tauri::command]
+fn deck_sync(core: CoreState, deck: usize) {
+    core.engine.send(Cmd::Sync { deck: deck.min(1) });
+}
+
+#[tauri::command]
+fn toggle_pfl(core: CoreState, deck: usize) {
+    core.toggle_pfl(deck.min(1));
+}
+
+#[tauri::command]
+fn set_cue_mix(core: CoreState, value: f32) {
+    core.set_cue_mix(value);
+}
+
+#[tauri::command]
+fn hot_cue(core: CoreState, deck: usize, index: usize, clear: bool) {
+    core.hot_cue(deck.min(1), index, clear);
+}
+
+#[tauri::command]
+fn hot_cue_meta(core: CoreState, track_id: i64, index: usize, name: Option<String>, color: Option<String>) -> Result<library::TrackCues, String> {
+    core.hot_cue_meta(track_id, index, name, color).map_err(err)
+}
+
+#[tauri::command]
+fn memory_cue(core: CoreState, deck: usize, op: String, index: Option<usize>, name: Option<String>) -> Result<library::TrackCues, String> {
+    core.memory_cue(deck, &op, index, name).map_err(err)
+}
+
+#[tauri::command]
+fn get_cues(core: CoreState, track_id: i64) -> library::TrackCues {
+    core.track_cues(track_id)
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let lib = Library::open(&data_dir.join("library.sqlite"))?;
+            let prefs = settings::Settings::load(&data_dir);
+            prefs.apply_globals();
+            let engine = engine::start(prefs.audio.clone()).map_err(|e| format!("audio output failed: {e}"))?;
+            engine.send(Cmd::SetLimiter(prefs.mixing.limiter));
+            engine.send(Cmd::SetCueMix(prefs.mixing.cue_mix));
+            stems::init(data_dir.clone(), lib.clone());
+            if prefs.mixing.auto_stems {
+                stems::warm_up();
+            }
+            let core = Arc::new(Core {
+                app: app.handle().clone(),
+                lib,
+                engine,
+                dj: Mutex::new(DjState::default()),
+                data_dir,
+                claude: Mutex::new(None),
+                lib_counts: Mutex::new((0, 0)),
+                settings: Mutex::new(prefs),
+                controller: Mutex::new(midi::ControllerStatus::default()),
+                ctl: Mutex::new(None),
+                cues: Mutex::new(Default::default()),
+                gestures: Mutex::new(Default::default()),
+                cursor_alive: Mutex::new(None),
+                recording: Mutex::new(None),
+                sampler: Mutex::new(Vec::new()),
+                cue_preview: Mutex::new([false; 2]),
+                audio_before_controller: Mutex::new(None),
+                auto_audio_device: Mutex::new(None),
+                auto_audio_declined: Mutex::new(None),
+            });
+            // CoreMIDI delivers device add/remove notifications on the run loop of the thread
+            // that created the process's first MIDI client. setup() runs on the main thread
+            // (which has a run loop), so create and keep one here: without it, controllers
+            // plugged in after launch are never seen.
+            if let Ok(anchor) = midir::MidiInput::new("Waddle (hotplug)") {
+                Box::leak(Box::new(anchor));
+            }
+            {
+                let c = core.clone();
+                stems::set_logger(Box::new(move |kind, msg| c.log(kind, msg)));
+            }
+            *core.ctl.lock() = Some(midi::start(core.clone()));
+            core.sampler_init();
+            let _ = agent::playbook(&core); // creates the listener's playbook.md to edit
+            core.refresh_counts();
+            core.start_analysis();
+            core.spawn_director();
+            app.manage(core.clone());
+
+            tauri::async_runtime::spawn(mcp::serve(core.clone()));
+
+            let c = core.clone();
+            std::thread::spawn(move || {
+                let found = agent::detect_claude();
+                if let Some(f) = &found {
+                    c.log("system", format!("Found Claude Code at {}", f.path.display()));
+                }
+                *c.claude.lock() = found;
+            });
+
+            let c = core.clone();
+            std::thread::Builder::new().name("ui-state".into()).spawn(move || loop {
+                let _ = c.app.emit("dj://state", c.ui_state());
+                std::thread::sleep(Duration::from_millis(33));
+            })?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_lyrics,
+            deck_perf,
+            set_fx,
+            record,
+            grid_edit,
+            sampler_bank,
+            sampler_play,
+            sampler_assign,
+            sampler_grab,
+            sampler_edit,
+            sampler_volume,
+            get_playlists,
+            playlist_create,
+            playlist_update,
+            playlist_delete,
+            set_rating,
+            hot_cue_meta,
+            memory_cue,
+            reveal_file,
+            set_manual_rate,
+            exit_loop,
+            set_loop_fade,
+            mix_to,
+            set_loop_region,
+            find_lyric,
+            lyric_loop,
+            ai_gesture_done,
+            ai_cursor_alive,
+            audius_search,
+            audius_add,
+            deck_queue_add,
+            deck_queue_remove,
+            deck_queue_move,
+            deck_queue_clear,
+            set_repeat,
+            get_state,
+            get_log,
+            get_library,
+            get_folders,
+            import_paths,
+            remove_tracks,
+            get_waveform,
+            get_analysis,
+            load_deck,
+            deck_play,
+            deck_pause,
+            deck_eject,
+            set_deck_stems,
+            deck_skip,
+            make_stems,
+            deck_seek,
+            set_param,
+            set_crossfader,
+            queue_set,
+            queue_add,
+            start_set,
+            stop_set,
+            skip,
+            ai_brief,
+            ai_stop,
+            set_track_bpm,
+            connection_info,
+            redetect_claude,
+            get_settings,
+            list_audio_devices,
+            save_settings,
+            reanalyze_all,
+            play_next,
+            undo_audio_switch,
+            controller_status,
+            controller_reconnect,
+            midi_learn,
+            midi_cancel_learn,
+            midi_clear_learned,
+            deck_cue,
+            deck_sync,
+            toggle_pfl,
+            set_cue_mix,
+            hot_cue,
+            get_cues
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Waddle");
+}

@@ -1,0 +1,176 @@
+// In-app drag and drop, done with pointer events instead of HTML5 drag-and-drop:
+// the webview's native file-drop handler (used to import files from Finder) swallows
+// HTML5 drags, so dragging a track inside the app would show "Drop to import".
+//
+// Drop targets are elements with a data-drop attribute:
+//   "deck:<d>"            the deck itself → play it on that deck NOW
+//   "queue:<d>"           a deck's queue panel → append
+//   "queue:<d>:<index>"   a row in the queue → insert before it
+//   "pl:<id>"             a playlist in the sidebar → append
+//   "pl:<id>:<index>"     a row of the playlist being shown → insert / move before it
+import { create } from "zustand";
+import { api, AudiusTrack, toast, usePlaylists, useStore } from "./api";
+import { ensureAudius } from "./audius";
+
+export type DragPayload =
+  | { kind: "track"; id: number; label: string; from?: { pl: number; idx: number } }
+  | { kind: "qitem"; deck: number; uid: number; label: string }
+  | { kind: "audius"; track: AudiusTrack; label: string };
+
+export const useDrag = create<{ p: DragPayload | null; x: number; y: number; over: string | null }>(() => ({
+  p: null,
+  x: 0,
+  y: 0,
+  over: null,
+}));
+
+function targetAt(x: number, y: number): string | null {
+  const el = document.elementFromPoint(x, y)?.closest("[data-drop]") as HTMLElement | null;
+  return el?.dataset.drop ?? null;
+}
+
+/** Call from onPointerDown. Becomes a drag after the pointer moves a few pixels, so clicks still work. */
+export function beginDrag(e: React.PointerEvent, payload: DragPayload) {
+  if (e.button !== 0) return;
+  if ((e.target as HTMLElement).closest("button, input, select")) return;
+  const sx = e.clientX;
+  const sy = e.clientY;
+  let started = false;
+  const move = (ev: PointerEvent) => {
+    if (!started) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      started = true;
+      document.body.classList.add("dragging");
+    }
+    useDrag.setState({ p: payload, x: ev.clientX, y: ev.clientY, over: targetAt(ev.clientX, ev.clientY) });
+  };
+  const end = (ev: PointerEvent | null) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("keydown", key);
+    document.body.classList.remove("dragging");
+    useDrag.setState({ p: null, over: null });
+    if (started && ev) {
+      const t = targetAt(ev.clientX, ev.clientY);
+      if (t) drop(t, payload);
+    }
+  };
+  const up = (ev: PointerEvent) => end(ev);
+  const key = (ev: KeyboardEvent) => ev.key === "Escape" && end(null);
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("keydown", key);
+}
+
+/** Add a track to a deck: during an AI set the idle deck means "play next", otherwise its queue
+ *  (`now`: put it on the deck right away — blends in on the beat if the deck is playing). */
+export async function sendToDeck(deck: number, trackId: number, at: number | null = null, now = false) {
+  const ui = useStore.getState().ui;
+  try {
+    if (now && !ui?.autopilot) {
+      const msg = await api.deckQueueAdd(deck, trackId, { now: true });
+      toast(msg, undefined, 5000);
+      return;
+    }
+    if (ui?.autopilot) {
+      const msg = await api.loadDeck(deck, trackId);
+      toast(msg ? `⏭ ${msg}` : `Loaded on deck ${deck + 1}`, undefined, 6000);
+      return;
+    }
+    await api.deckQueueAdd(deck, trackId, { at });
+    const d = ui?.engine.decks[deck];
+    const other = ui?.engine.decks[1 - deck];
+    const name = useStore.getState().byId.get(trackId)?.title ?? "Track";
+    if (!d?.track_id) toast(`${name} is on deck ${deck + 1} — press ▶${other?.playing ? " and it comes in on the next bar, in sync" : ""}`, undefined, 5000);
+    else toast(`${name} queued on deck ${deck + 1} — it blends in when the current track ends`, undefined, 5000);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
+  const pl = usePlaylists.getState().list.find((x) => x.id === id);
+  if (!pl) return;
+  if (pl.smart) return toast(`“${pl.name}” is intelligent — it picks its own tracks`);
+  let trackId: number;
+  if (p.kind === "track") trackId = p.id;
+  else if (p.kind === "audius") {
+    try {
+      trackId = await ensureAudius(p.track);
+    } catch (e) {
+      return toast(String(e));
+    }
+  } else {
+    const it = useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid);
+    if (!it) return;
+    trackId = it.track_id;
+  }
+  const list = [...pl.tracks];
+  if (p.kind === "track" && p.from?.pl === id) {
+    // reorder inside the playlist
+    const [moved] = list.splice(p.from.idx, 1);
+    let to = at ?? list.length;
+    if (at != null && p.from.idx < at) to -= 1;
+    list.splice(to, 0, moved);
+  } else {
+    if (at == null && list.includes(trackId)) return toast(`Already in “${pl.name}”`);
+    list.splice(at ?? list.length, 0, trackId);
+  }
+  usePlaylists.setState((s) => ({ list: s.list.map((x) => (x.id === id ? { ...x, tracks: list } : x)) }));
+  try {
+    await api.playlistUpdate(id, { tracks: list });
+    if (!(p.kind === "track" && p.from?.pl === id)) toast(`Added to “${pl.name}”`);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
+async function drop(target: string, p: DragPayload) {
+  const [kind, d, i] = target.split(":");
+  if (kind === "pl") return dropOnPlaylist(Number(d), i != null ? Number(i) : null, p);
+  const deck = Number(d);
+  const at = i != null ? Number(i) : null;
+  if (kind !== "deck" && kind !== "queue") return;
+  const now = kind === "deck";
+  if (p.kind === "track") return sendToDeck(deck, p.id, at, now);
+  if (p.kind === "audius") {
+    toast(`Streaming ${p.track.title} from Audius…`, undefined, 8000);
+    try {
+      return sendToDeck(deck, await ensureAudius(p.track), at, now);
+    } catch (e) {
+      return toast(String(e));
+    }
+  }
+  // a queued item dropped on a deck: play it now
+  if (now) {
+    try {
+      if (p.deck === deck) {
+        await api.deckQueueMove(deck, p.uid, 0);
+        toast(await api.deckSkip(deck), undefined, 5000);
+      } else {
+        const item = useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid);
+        if (!item) return;
+        await api.deckQueueRemove(p.deck, p.uid);
+        toast(await api.deckQueueAdd(deck, item.track_id, { startBar: item.start_bar, endBar: item.end_bar, label: item.label, fadeBars: item.fade_bars, now: true }), undefined, 5000);
+      }
+    } catch (e) {
+      toast(String(e));
+    }
+    return;
+  }
+  // moving a queued item
+  if (p.deck === deck) {
+    const q = useStore.getState().ui?.deck_queues[deck] ?? [];
+    await api.deckQueueMove(deck, p.uid, at ?? q.length);
+    return;
+  }
+  const item = useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid);
+  if (!item) return;
+  await api.deckQueueRemove(p.deck, p.uid);
+  await api.deckQueueAdd(deck, item.track_id, { startBar: item.start_bar, endBar: item.end_bar, label: item.label, fadeBars: item.fade_bars, at });
+}
+
+/** Is a drag hovering this drop key (or, with prefix, any key starting with it)? */
+export function useDropOver(key: string, prefix = false) {
+  return useDrag((s) => s.p != null && s.over != null && (prefix ? s.over.startsWith(key) : s.over === key));
+}

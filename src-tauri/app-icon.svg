@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- white keyline around the whole silhouette so it reads on dark and light backgrounds -->
+    <filter id="keyline" x="-10%" y="-10%" width="120%" height="120%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="16" result="grown"/>
+      <feFlood flood-color="#ffffff"/>
+      <feComposite in2="grown" operator="in" result="outline"/>
+      <feMerge><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="head">
+      <path d="M512 190 C700 190 800 330 800 520 C800 720 680 860 512 860 C344 860 224 720 224 520 C224 330 324 190 512 190 Z"/>
+    </clipPath>
+  </defs>
+
+  <g filter="url(#keyline)" transform="translate(0 24)">
+    <!-- head -->
+    <path d="M512 190 C700 190 800 330 800 520 C800 720 680 860 512 860 C344 860 224 720 224 520 C224 330 324 190 512 190 Z" fill="#0a0a0a"/>
+
+    <!-- white face mask, clipped to the head so it runs off the chin -->
+    <path clip-path="url(#head)" fill="#ffffff"
+          d="M512 410 C566 330 700 348 706 474 C712 590 760 680 800 900 L224 900 C264 680 312 590 318 474 C324 348 458 330 512 410 Z"/>
+
+    <!-- hide the anti-alias seam where the face meets the chin -->
+    <path d="M512 190 C700 190 800 330 800 520 C800 720 680 860 512 860 C344 860 224 720 224 520 C224 330 324 190 512 190 Z" fill="none" stroke="#ffffff" stroke-width="6"/>
+
+    <!-- eyes -->
+    <circle cx="440" cy="510" r="36" fill="#0a0a0a"/>
+    <circle cx="584" cy="510" r="36" fill="#0a0a0a"/>
+    <circle cx="452" cy="498" r="11" fill="#ffffff"/>
+    <circle cx="596" cy="498" r="11" fill="#ffffff"/>
+
+    <!-- beak -->
+    <path d="M466 588 L558 588 L512 650 Z" fill="#7a7a7a" stroke="#7a7a7a" stroke-width="18" stroke-linejoin="round"/>
+
+    <!-- headphone band -->
+    <path d="M205 480 C205 60 819 60 819 480" fill="none" stroke="#0a0a0a" stroke-width="84" stroke-linecap="round"/>
+    <path d="M205 480 C205 60 819 60 819 480" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round"/>
+
+    <!-- ear cups -->
+    <rect x="150" y="436" width="112" height="244" rx="52" fill="#ffffff" stroke="#0a0a0a" stroke-width="20"/>
+    <rect x="762" y="436" width="112" height="244" rx="52" fill="#ffffff" stroke="#0a0a0a" stroke-width="20"/>
+    <rect x="178" y="478" width="26" height="160" rx="13" fill="#0a0a0a"/>
+    <rect x="820" y="478" width="26" height="160" rx="13" fill="#0a0a0a"/>
+  </g>
+</svg>

@@ -1,0 +1,222 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, toast, trackName, useStore, type LogEntry } from "../lib/api";
+
+const PRESETS = [
+  { title: "Liquid DnB", sub: "Mellow and soulful, building to rolling", brief: "Liquid drum & bass — start mellow and soulful, build to rolling by the end" },
+  { title: "Deep house sunset", sub: "Warm and groovy, ~120 BPM", brief: "Deep house sunset set, warm and groovy, ~120 BPM" },
+  { title: "Peak-time techno", sub: "Driving and dark", brief: "Peak-time techno, driving and dark" },
+  { title: "Disco warm-up", sub: "Feel-good disco & nu-disco", brief: "Feel-good disco & nu-disco warm-up" },
+];
+
+/** How a log line is shown: chat bubbles for the conversation, slim rows for
+ *  what happened on the decks, and one folded line for background work. */
+type Block =
+  | { t: "you" | "ai" | "say"; e: LogEntry }
+  | { t: "event"; e: LogEntry; now: boolean }
+  | { t: "error"; e: LogEntry }
+  | { t: "activity"; items: LogEntry[]; key: number };
+
+function toBlocks(log: LogEntry[]): Block[] {
+  const out: Block[] = [];
+  log.forEach((e, i) => {
+    const k = e.kind;
+    const last = out[out.length - 1];
+    if (k === "system" || k === "tool") {
+      if (last?.t === "activity") last.items.push(e);
+      else out.push({ t: "activity", items: [e], key: i });
+    } else if (k === "you" || k === "say") out.push({ t: k, e });
+    else if (k === "ai") {
+      if (last?.t === "ai") out[out.length - 1] = { t: "ai", e: { ...last.e, text: `${last.e.text}\n\n${e.text}` } };
+      else out.push({ t: "ai", e });
+    } else if (k === "error") out.push({ t: "error", e });
+    else out.push({ t: "event", e, now: /^▶ (Now playing|Set started|Starting with)/.test(e.text) });
+  });
+  return out;
+}
+
+const hhmm = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function Activity({ items }: { items: LogEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const last = items[items.length - 1];
+  return (
+    <div className={`act ${open ? "open" : ""}`}>
+      <button className="act-head" onClick={() => setOpen(!open)} title={open ? "Hide" : "Show all"}>
+        <span className="act-caret">{open ? "▾" : "▸"}</span>
+        <span className="act-text">{open ? `${items.length} update${items.length === 1 ? "" : "s"}` : last.text}</span>
+        {!open && items.length > 1 && <span className="act-count">+{items.length - 1}</span>}
+      </button>
+      {open && (
+        <div className="act-list">
+          {items.map((e, i) => (
+            <div key={i} className={`act-item ${e.kind}`}>
+              <span className="act-time">{hhmm(e.ts)}</span>
+              <span>{e.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AIPanel() {
+  const log = useStore((s) => s.log);
+  const ui = useStore((s) => s.ui);
+  const byId = useStore((s) => s.byId);
+  const setShowConnect = useStore((s) => s.setShowConnect);
+  const [text, setText] = useState("");
+  const feed = useRef<HTMLDivElement>(null);
+  const blocks = useMemo(() => toBlocks(log), [log]);
+
+  useEffect(() => {
+    feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
+  }, [log.length, ui?.agent_running]);
+
+  const submit = async (brief: string) => {
+    if (!brief.trim()) return;
+    try {
+      await api.aiBrief(brief);
+      setText("");
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+
+  const status = !ui ? "…" : ui.agent_running ? "planning" : ui.agent_available ? "connected" : "offline";
+  const playing = ui?.engine.decks.some((d) => d.playing);
+  const armed = ui?.armed;
+  const chatted = log.some((e) => e.kind === "you" || e.kind === "ai");
+
+  return (
+    <div className="ai-panel">
+      <div className="ai-head">
+        <img className="ai-avatar" src="/penguin.svg" alt="" />
+        <div className="ai-id">
+          <div className="ai-name">AI DJ</div>
+          <div className="ai-status">
+            <span className={`dot ${status}`} />
+            {status === "planning" ? "Planning the set…" : status === "connected" ? "Claude Code ready" : "No AI connected"}
+          </div>
+        </div>
+        <button className="ai-connect" title="Connect your AI" onClick={() => setShowConnect(true)}>
+          ⚡
+        </button>
+      </div>
+
+      {armed && (
+        <div className="next-card">
+          <div className="next-label">
+            <span>NEXT MIX</span>
+            <span className="next-src">{armed.source === "auto" ? "auto" : "AI"}</span>
+          </div>
+          <div className="next-track">{trackName(byId.get(armed.to))}</div>
+          <div className="next-plan">
+            <span>{armed.resolved.style.replace("_", " ")}</span>
+            <span>{armed.resolved.length_bars} bars</span>
+            <span>out @ {armed.resolved.mix_out_bar + 1}</span>
+            <span>in @ {armed.resolved.mix_in_bar + 1}</span>
+            {!armed.resolved.tempo_synced && <span>no sync</span>}
+          </div>
+          {armed.notes && <div className="next-notes">{armed.notes}</div>}
+        </div>
+      )}
+
+      <div className="feed" ref={feed}>
+        {!chatted && (
+          <div className="welcome">
+            <div className="welcome-title">What should we play?</div>
+            <div className="welcome-sub">
+              Describe a vibe or name songs. Your DJ picks tracks from your library, plans every transition and mixes them live.
+            </div>
+            {!playing && (
+              <div className="preset-grid">
+                {PRESETS.map((p) => (
+                  <button key={p.title} className="preset" onClick={() => submit(p.brief)}>
+                    <b>{p.title}</b>
+                    <span>{p.sub}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {blocks.map((b, i) => {
+          if (b.t === "activity") return <Activity key={`a${b.key}`} items={b.items} />;
+          if (b.t === "you" || b.t === "ai")
+            return (
+              <div key={i} className={`bubble ${b.t}`} title={hhmm(b.e.ts)}>
+                {b.e.text}
+              </div>
+            );
+          if (b.t === "say")
+            return (
+              <div key={i} className="say-card">
+                <span className="say-mark">♪</span>
+                <span>{b.e.text}</span>
+              </div>
+            );
+          if (b.t === "error")
+            return (
+              <div key={i} className="ev error">
+                <span className="ev-icon">!</span>
+                <span className="ev-text">{b.e.text}</span>
+              </div>
+            );
+          return (
+            <div key={i} className={`ev ${"now" in b && b.now ? "now" : ""}`}>
+              <span className="ev-text">{b.e.text.replace(/^▶ /, "")}</span>
+              <span className="ev-time">{hhmm(b.e.ts)}</span>
+            </div>
+          );
+        })}
+        {ui?.agent_running && (
+          <div className="bubble ai thinking">
+            <span className="typing">
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="composer">
+        <div className="set-bar">
+          <button className="set-btn" data-ai="start" title="Start from the queue" disabled={!!playing} onClick={() => api.startSet().then(toast).catch((e) => toast(String(e)))}>
+            ▶ Start
+          </button>
+          <button className="set-btn" data-ai="mixnow" title="Mix into the next track now" disabled={!armed} onClick={() => api.skip().catch((e) => toast(String(e)))}>
+            ⏭ Mix now
+          </button>
+          <button className="set-btn stop" data-ai="stop" title="Stop the set" disabled={!playing} onClick={() => api.stopSet()}>
+            ■ Stop
+          </button>
+        </div>
+        <div className="input-wrap">
+          <textarea
+            placeholder={playing ? "“Play High On Life next”, “more energy”…" : "“Liquid DnB, mellow to rolling”…"}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit(text);
+              }
+            }}
+            rows={2}
+          />
+          {ui?.agent_running ? (
+            <button className="send stop" title="Stop the AI" onClick={() => api.aiStop()}>
+              ■
+            </button>
+          ) : (
+            <button className="send" title="Send (Enter)" disabled={!text.trim()} onClick={() => submit(text)}>
+              ↑
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

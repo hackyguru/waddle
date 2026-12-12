@@ -1,0 +1,127 @@
+import { useMemo } from "react";
+import { AudiusTrack, fmtTime, toast, useStore } from "../lib/api";
+import { addAudius, ensureAudius, searchAudius } from "../lib/audius";
+import { beginDrag, sendToDeck } from "../lib/drag";
+
+/** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, ✂. */
+export function AudiusBrowser() {
+  const q = useStore((s) => s.audiusQuery);
+  const results = useStore((s) => s.audiusResults);
+  const loading = useStore((s) => s.audiusLoading);
+  const shownFor = useStore((s) => s.audiusFor);
+  const adding = useStore((s) => s.audiusAdding);
+  const tracks = useStore((s) => s.tracks);
+  const inLib = useMemo(() => {
+    const m = new Map<string, { id: number; status: string }>();
+    for (const t of tracks) if (t.path.startsWith("audius://")) m.set(t.path.slice(9), { id: t.id, status: t.status });
+    return m;
+  }, [tracks]);
+
+  const toDeck = async (deck: number, t: AudiusTrack) => {
+    try {
+      const id = await ensureAudius(t);
+      await sendToDeck(deck, id);
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+  const segment = async (t: AudiusTrack) => {
+    try {
+      const id = await ensureAudius(t);
+      useStore.setState({ segTrack: id, segEdit: null });
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+
+  return (
+    <div className="browser audius">
+      <div className="browser-bar">
+        <input
+          data-ai="audius-search"
+          className="search"
+          autoFocus
+          placeholder="Search Audius — free streams from independent artists (e.g. liquid dnb, deep house, an artist)…"
+          value={q}
+          onChange={(e) => searchAudius(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && searchAudius(q, true)}
+        />
+        <div className="browser-count">{loading ? "searching…" : shownFor ? `${results.length} on Audius` : ""}</div>
+      </div>
+      <div className="audius-note">
+        Streams from <b>audius.co</b> while the app runs — nothing is downloaded to your disk. Major-label releases usually aren't on
+        Audius; buy those and drop the files in.
+      </div>
+      <div className="table">
+        <div className="tr thead">
+          <div className="th art" />
+          <div className="th grow">Title</div>
+          <div className="th grow">Artist</div>
+          <div className="th genre">Genre</div>
+          <div className="th num">Time</div>
+          <div className="th lic">License</div>
+          <div className="th actions" />
+        </div>
+        <div className="tbody">
+          {!loading && shownFor && results.length === 0 && <div className="empty">Nothing streamable on Audius for “{shownFor}”.</div>}
+          {!shownFor && !loading && (
+            <div className="empty">
+              <div className="empty-title">Search Audius</div>
+              <div>Find a track, then drag it onto a deck — it streams in and gets analyzed (BPM, key, beat grid) in a few seconds.</div>
+            </div>
+          )}
+          {results.map((t) => {
+            const lib = inLib.get(t.id);
+            const ready = lib?.status === "ok";
+            const busy = adding[t.id] || (lib && lib.status !== "ok" && lib.status !== "error");
+            return (
+              <div
+                key={t.id}
+                className={`tr arow ${busy ? "pending" : ""}`}
+                data-audius-row={t.id}
+                onPointerDown={(e) => beginDrag(e, { kind: "audius", track: t, label: t.title })}
+                title={`${t.title} — ${t.artist}\n${t.url}${t.mood ? `\nMood: ${t.mood}` : ""}`}
+              >
+                <div className="td art">{t.artwork ? <img src={t.artwork} alt="" draggable={false} /> : <span>♫</span>}</div>
+                <div className="td grow">
+                  {t.title}
+                  {ready && <span className="in-lib">✓ in library</span>}
+                </div>
+                <div className="td grow dim2">
+                  {t.artist} <span className="dim">@{t.handle}</span>
+                </div>
+                <div className="td genre dim2">{t.genre}</div>
+                <div className="td num">{fmtTime(t.duration)}</div>
+                <div className="td lic dim">{t.license ?? "All rights reserved"}</div>
+                <div className="td actions show">
+                  {busy ? (
+                    <span className="adding">
+                      <span className="spinner" /> streaming…
+                    </span>
+                  ) : (
+                    <>
+                      <button className="mini a" title="Send to deck 1" onClick={(e) => (e.stopPropagation(), toDeck(0, t))}>
+                        1
+                      </button>
+                      <button className="mini b" title="Send to deck 2" onClick={(e) => (e.stopPropagation(), toDeck(1, t))}>
+                        2
+                      </button>
+                      <button className="mini seg" title="Pick a segment" onClick={(e) => (e.stopPropagation(), segment(t))}>
+                        ✂
+                      </button>
+                      {!ready && (
+                        <button className="mini" data-ai="audius-add" title="Add to your library" onClick={(e) => (e.stopPropagation(), addAudius(t))}>
+                          + Add
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
