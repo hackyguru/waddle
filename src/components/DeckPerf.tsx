@@ -42,10 +42,10 @@ export function PerfRow({ deck }: { deck: number }) {
     <div className="perf-row">
       <div className="perf-group">
         <button className={`pbtn ${d?.loop_in != null && !loopOn ? "armed" : ""}`} disabled={!has} onClick={() => perf(deck, "loop_in")} data-ai={`loop-in:${deck}`} title="LOOP IN — mark where a loop starts (then OUT)">
-          IN
+          In
         </button>
         <button className="pbtn" disabled={!has || (d?.loop_in == null && !loopOn)} onClick={() => perf(deck, "loop_out")} data-ai={`loop-out:${deck}`} title="LOOP OUT — loop from the IN point to here (while looping: move the loop's end here)">
-          OUT
+          Out
         </button>
         <button
           className={`pbtn ${loopOn ? "on" : ""}`}
@@ -54,7 +54,7 @@ export function PerfRow({ deck }: { deck: number }) {
           data-ai={`reloop:${deck}`}
           title={loopOn ? "EXIT — leave the loop, the song plays on" : "RELOOP — back into the last loop"}
         >
-          {loopOn ? "EXIT" : "RELOOP"}
+          {loopOn ? "Exit" : "Reloop"}
         </button>
       </div>
       <div className="perf-group">
@@ -68,7 +68,7 @@ export function PerfRow({ deck }: { deck: number }) {
           data-ai={`autoloop:${deck}`}
           title={`Auto loop — loop ${fmtBeats(beats)} beat${beats === 1 ? "" : "s"} from here, in time (press again to leave)`}
         >
-          LOOP {fmtBeats(beats)}
+          Loop {fmtBeats(beats)}
         </button>
         <button className="pbtn sm" disabled={!has} onClick={() => (loopOn ? perf(deck, "loop_double") : setBeats(step(BEATS, beats, 1)))} data-ai={`loop-double:${deck}`} title={loopOn ? "Double the loop" : "Bigger loop size"}>
           2×
@@ -96,10 +96,10 @@ export function PerfRow({ deck }: { deck: number }) {
       </div>
       <div className="perf-group">
         <button className={`pbtn ${d?.slip ? "on slip" : ""}`} onClick={() => perf(deck, "slip")} data-ai={`slip:${deck}`} title="SLIP — loops, reverse and censor play over the song; when they end it carries on where it would have been">
-          SLIP
+          Slip
         </button>
         <button className={`pbtn ${d?.reverse ? "on rev" : ""}`} disabled={!has} onClick={() => perf(deck, "reverse")} data-ai={`reverse:${deck}`} title="REVERSE — play backwards">
-          REV
+          Rev
         </button>
         <button
           className={`pbtn ${d?.censor ? "on rev" : ""}`}
@@ -113,7 +113,7 @@ export function PerfRow({ deck }: { deck: number }) {
           data-ai={`censor:${deck}`}
           title="CENSOR — hold: plays backwards, let go: back where the song would be"
         >
-          CENSOR
+          Censor
         </button>
       </div>
     </div>
@@ -148,7 +148,7 @@ export function TempoSlider({ deck }: { deck: number }) {
         data-ai={`key-lock:${deck}`}
         title="KEY LOCK (master tempo) — change the tempo without changing the key"
       >
-        KEY
+        Key
       </button>
       <div className="key-shift" title="KEY SHIFT — transpose the track, tempo unchanged (click the number to reset)">
         <button className="pbtn ks" disabled={!has} onClick={() => perf(deck, "key_down")} data-ai={`key-down:${deck}`}>♭</button>
@@ -201,7 +201,7 @@ export function TempoSlider({ deck }: { deck: number }) {
         }}
         title="Tempo range — ±6, ±10, ±16 % or WIDE"
       >
-        {range >= 100 ? "WIDE" : `±${range}`}
+        {range >= 100 ? "Wide" : `±${range}`}
       </button>
     </div>
   );
@@ -276,7 +276,7 @@ export function FxUnit({ deck }: { deck: number }) {
         onClick={() => set({ on: !on })}
         title={on ? "Switch the effect off (echo / reverb tails ring on)" : "Switch the effect on — it starts with the next beat"}
       >
-        {on ? "ON" : pending ? "…" : "OFF"}
+        {on ? "On" : pending ? "…" : "Off"}
       </button>
     </div>
   );

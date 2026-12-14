@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { api, Param, useStore } from "../lib/api";
+import { THEME } from "../lib/theme";
 
 function Knob({
   value,
@@ -58,12 +59,12 @@ function Knob({
       title={`${label} (double-click to reset)`}
     >
       <svg width="40" height="40" viewBox="0 0 40 40">
-        <path d={arc(a0, 135)} stroke="#262a31" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+        <path d={arc(a0, 135)} stroke="#26262d" strokeWidth="3" fill="none" strokeLinecap="round" />
         {Math.abs(ang - center) > 1 && (
-          <path d={arc(Math.min(center, ang), Math.max(center, ang))} stroke={killed ? "#d0453b" : color} strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          <path d={arc(Math.min(center, ang), Math.max(center, ang))} stroke={killed ? "#f43f5e" : color} strokeWidth="3" fill="none" strokeLinecap="round" />
         )}
-        <circle cx="20" cy="20" r="10" fill="#1b1e23" stroke="#30353d" />
-        <line x1={20} y1={20} x2={pt(ang)[0] * 0.55 + 20 * 0.45} y2={pt(ang)[1] * 0.55 + 20 * 0.45} stroke="#e8eaed" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="20" cy="20" r="10.5" fill="#1d1d23" />
+        <line x1={20} y1={20} x2={pt(ang)[0] * 0.55 + 20 * 0.45} y2={pt(ang)[1] * 0.55 + 20 * 0.45} stroke="#fafafa" strokeWidth="2" strokeLinecap="round" />
       </svg>
       <div className={`knob-label ${killed ? "kill" : ""}`}>{label}</div>
     </div>
@@ -78,8 +79,8 @@ function Meter({ level }: { level: number }) {
       {Array.from({ length: segs }, (_, i) => {
         const idx = segs - 1 - i;
         const on = idx < lit;
-        const color = idx >= segs - 2 ? "#ff4b3e" : idx >= segs - 5 ? "#ffb23d" : "#3ddc84";
-        return <div key={i} className="seg" style={{ background: on ? color : "#1c1f24" }} />;
+        const color = idx >= segs - 2 ? "#f87171" : idx >= segs - 5 ? "#fbbf24" : "#34d399";
+        return <div key={i} className="seg" style={{ background: on ? color : "#1f1f25" }} />;
       })}
     </div>
   );
@@ -103,7 +104,7 @@ function VFader({ value, onChange, ai }: { value: number; onChange: (v: number) 
       onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(e.clientY)}
     >
       <div className="vfader-track" />
-      <div className="vfader-cap" style={{ bottom: `calc(${value * 100}% - 7px)` }} />
+      <div className="vfader-cap" style={{ bottom: `calc(${value * 100}% - 6px)` }} />
     </div>
   );
 }
@@ -111,18 +112,18 @@ function VFader({ value, onChange, ai }: { value: number; onChange: (v: number) 
 function Channel({ deck }: { deck: number }) {
   const d = useStore((s) => s.ui?.engine.decks[deck]);
   if (!d) return null;
-  const color = deck === 0 ? "#2f8cff" : "#ff8a2a";
+  const color = THEME.deck[deck];
   const set = (p: Param) => (v: number) => api.setParam(deck, p, v);
   return (
     <div className="channel">
       <div className="ch-label" style={{ color }}>
-        {deck + 1}
+        <span className="ch-num" style={{ background: color }}>{deck + 1}</span>
       </div>
-      <Knob ai={`ctl:${deck}:eq_high`} label="HI" value={d.eq_high} max={2} bipolar def={1} onChange={set("eq_high")} color={color} />
-      <Knob ai={`ctl:${deck}:eq_mid`} label="MID" value={d.eq_mid} max={2} bipolar def={1} onChange={set("eq_mid")} color={color} />
-      <Knob ai={`ctl:${deck}:eq_low`} label="LOW" value={d.eq_low} max={2} bipolar def={1} onChange={set("eq_low")} color={color} />
-      <Knob ai={`ctl:${deck}:filter`} label="FILTER" value={d.filter} min={-1} max={1} bipolar onChange={set("filter")} color="#b78cff" />
-      <div className={`echo-led ${d.echo > 0.05 ? "on" : ""}`}>ECHO</div>
+      <Knob ai={`ctl:${deck}:eq_high`} label="High" value={d.eq_high} max={2} bipolar def={1} onChange={set("eq_high")} color={color} />
+      <Knob ai={`ctl:${deck}:eq_mid`} label="Mid" value={d.eq_mid} max={2} bipolar def={1} onChange={set("eq_mid")} color={color} />
+      <Knob ai={`ctl:${deck}:eq_low`} label="Low" value={d.eq_low} max={2} bipolar def={1} onChange={set("eq_low")} color={color} />
+      <Knob ai={`ctl:${deck}:filter`} label="Filter" value={d.filter} min={-1} max={1} bipolar onChange={set("filter")} color={THEME.accent} />
+      <div className={`echo-led ${d.echo > 0.05 ? "on" : ""}`}>Echo</div>
       <button className={`pfl ${d.cue ? "on" : ""}`} onClick={() => api.togglePfl(deck)} title="Headphone cue">
         🎧
       </button>
@@ -153,9 +154,9 @@ export function Mixer() {
       </div>
       {hasCue && (
         <div className="cue-mix">
-          <span>CUE</span>
+          <span>Cue</span>
           <input type="range" min={0} max={1} step={0.01} value={cueMix} onChange={(e) => api.setCueMix(Number(e.target.value))} title="Headphone mix" />
-          <span>MASTER</span>
+          <span>Master</span>
         </div>
       )}
       <div className="mix-status" data-ai="mixer">
@@ -167,7 +168,7 @@ export function Mixer() {
             </div>
           </>
         ) : (
-          <div className="mix-style dim">no mix armed</div>
+          <div className="mix-style dim">No mix armed</div>
         )}
       </div>
       <div

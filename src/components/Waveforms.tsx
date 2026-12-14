@@ -5,8 +5,9 @@ import { fmtBeats } from "./DeckPerf";
 import type { DeckStatus } from "../lib/api";
 import { useCues } from "../lib/api";
 import { Popover } from "./ui";
+import { THEME } from "../lib/theme";
 
-const HOT_COLORS = ["#3ddc84", "#2f8cff", "#ffab3d", "#ff5a8a", "#b78cff", "#3dd6dc", "#ffe14d", "#ff6a3d"];
+const HOT_COLORS = ["#3ddc84", "#2f8cff", THEME.amber, "#ff5a8a", "#b78cff", "#3dd6dc", "#ffe14d", "#ff6a3d"];
 
 /** The loop to show (and drag) on a deck: a manual loop first, else a looping / playing part. */
 function loopOf(d: DeckStatus): { s: number; e: number; on: boolean; kind: "manual" | "part" } | null {
@@ -16,9 +17,6 @@ function loopOf(d: DeckStatus): { s: number; e: number; on: boolean; kind: "manu
   return null;
 }
 
-const LOW = "#2f6bff";
-const MID = "#ffab3d";
-const HIGH = "#f4f1ea";
 
 export function useCanvasLoop(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -51,7 +49,7 @@ export function useCanvasLoop(draw: (ctx: CanvasRenderingContext2D, w: number, h
 export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: number }) {
   const ref = useCanvasLoop((ctx, w, h) => {
     const ui = useStore.getState().ui;
-    ctx.fillStyle = "#08090b";
+    ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, w, h);
     const d = ui?.engine.decks[deck];
     const id = d?.track_id ?? null;
@@ -59,10 +57,20 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
     const an = getAnalysis(id);
     const mid = h / 2;
     if (!d || id == null) {
-      ctx.fillStyle = "#2a2e35";
-      ctx.font = `${12 * (window.devicePixelRatio || 1)}px system-ui`;
+      const dpr = window.devicePixelRatio || 1;
+      // a faint centre line in the deck's colour, and a hint
+      ctx.fillStyle = THEME.deck[deck];
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(0, Math.round(mid), w, Math.max(1, Math.round(dpr)));
+      ctx.globalAlpha = 1;
+      ctx.font = `500 ${12 * dpr}px -apple-system, system-ui, sans-serif`;
       ctx.textAlign = "center";
-      ctx.fillText(`DECK ${deck + 1} — empty`, w / 2, mid + 4);
+      const label = `Deck ${deck + 1} · drop a song here`;
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = THEME.bg;
+      ctx.fillRect(w / 2 - tw / 2 - 12 * dpr, mid - 10 * dpr, tw + 24 * dpr, 20 * dpr);
+      ctx.fillStyle = THEME.dim;
+      ctx.fillText(label, w / 2, mid + 4 * dpr);
       return;
     }
     const pos = livePos(deck);
@@ -81,9 +89,9 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
         const e = s + tr.length_beats * beatSec;
         const x0 = (s - t0) / secPerPx;
         const x1 = (e - t0) / secPerPx;
-        ctx.fillStyle = tr.state === "running" ? "rgba(255,171,61,0.10)" : "rgba(120,170,255,0.08)";
+        ctx.fillStyle = tr.state === "running" ? "rgba(251,191,36,0.10)" : "rgba(120,170,255,0.08)";
         ctx.fillRect(x0, 0, x1 - x0, h);
-        ctx.fillStyle = tr.state === "running" ? "#ffab3d" : "#5b8fff";
+        ctx.fillStyle = tr.state === "running" ? THEME.amber : "#5b8fff";
         ctx.fillRect(x0, 0, 2, h);
       }
     }
@@ -112,9 +120,9 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
     if (wf) {
       const amp = (h / 2) * 0.92;
       const layers: [Uint8Array, string, number][] = [
-        [wf.low, LOW, 1],
-        [wf.mid, MID, 0.8],
-        [wf.high, HIGH, 0.55],
+        [wf.low, THEME.bands[deck][0], 1],
+        [wf.mid, THEME.bands[deck][1], 0.8],
+        [wf.high, THEME.bands[deck][2], 0.55],
       ];
       for (const [arr, color, scale] of layers) {
         ctx.beginPath();
@@ -131,9 +139,15 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
         ctx.fillStyle = color;
         ctx.fill();
       }
-      // dim the already-played side slightly
-      ctx.fillStyle = "rgba(8,9,11,0.35)";
-      ctx.fillRect(0, 0, w / 2, h);
+      // the played side recedes; both ends fade into the panel
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, "rgba(13,13,16,0.85)");
+      g.addColorStop(0.5, "rgba(13,13,16,0.45)");
+      g.addColorStop(0.5, "rgba(13,13,16,0)");
+      g.addColorStop(0.92, "rgba(13,13,16,0)");
+      g.addColorStop(1, "rgba(13,13,16,0.6)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
     }
 
     // the words, where they're sung (from the song's vocals)
@@ -153,22 +167,27 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
         const x = Math.max((s - t0) / secPerPx, lastEnd + 4 * dpr);
         if (x > w) break;
         const now = pos >= s && pos < e + 0.05;
-        ctx.fillStyle = "rgba(8,9,11,0.72)";
+        ctx.fillStyle = "rgba(13,13,16,0.72)";
         ctx.fillRect(x - 2 * dpr, y - fs, tw + 4 * dpr, fs + 4 * dpr);
-        ctx.fillStyle = now ? "#5fd4c4" : s < pos ? "rgba(217,221,226,0.45)" : "#d9dde2";
+        ctx.fillStyle = now ? "#5eead4" : s < pos ? "rgba(237,237,239,0.45)" : THEME.text;
         ctx.fillText(word, x, y);
         lastEnd = x + tw;
       }
     }
 
-    // playhead
+    // playhead: a soft glow around a thin white line
+    const dprP = window.devicePixelRatio || 1;
+    const glow = ctx.createLinearGradient(w / 2 - 10 * dprP, 0, w / 2 + 10 * dprP, 0);
+    glow.addColorStop(0, "rgba(255,255,255,0)");
+    glow.addColorStop(0.5, "rgba(255,255,255,0.14)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(w / 2 - 10 * dprP, 0, 20 * dprP, h);
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(Math.floor(w / 2) - 1, 0, 2, h);
-    ctx.fillStyle = deck === 0 ? "#2f8cff" : "#ff8a2a";
+    ctx.fillRect(Math.floor(w / 2 - dprP / 2), 0, Math.max(1, Math.round(dprP * 1.5)), h);
+    ctx.fillStyle = THEME.deck[deck];
     ctx.beginPath();
-    ctx.moveTo(w / 2 - 6, 0);
-    ctx.lineTo(w / 2 + 6, 0);
-    ctx.lineTo(w / 2, 8);
+    ctx.arc(w / 2, 0, 5 * dprP, 0, Math.PI);
     ctx.fill();
   });
   return <canvas ref={ref} className="scroll-wave" />;
@@ -177,7 +196,7 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
 /** Zoom of a deck's waveform: 1 = the whole song. Read by the canvas loop every frame. */
 type View = { zoom: number; v0: number; touched: number };
 
-const TEXT_BG = "#08090b";
+const TEXT_BG = THEME.bg;
 
 /** A deck's waveform with its lyrics underneath, on the same timeline: zoom in (pinch,
  *  scroll, +) to read every word where it's sung, out (−, Fit) to see the whole song. Click
@@ -226,9 +245,9 @@ export function OverviewWave({ deck }: { deck: number }) {
 
     if (wf) {
       const layers: [Uint8Array, string, number][] = [
-        [wf.low, LOW, 1],
-        [wf.mid, MID, 0.8],
-        [wf.high, HIGH, 0.5],
+        [wf.low, THEME.bands[deck][0], 1],
+        [wf.mid, THEME.bands[deck][1], 0.8],
+        [wf.high, THEME.bands[deck][2], 0.5],
       ];
       const step = Math.max(1, Math.round(dpr));
       for (const [arr, color, scale] of layers) {
@@ -246,7 +265,7 @@ export function OverviewWave({ deck }: { deck: number }) {
         ctx.fillStyle = color;
         ctx.fill();
       }
-      ctx.fillStyle = "rgba(8,9,11,0.55)";
+      ctx.fillStyle = "rgba(13,13,16,0.55)";
       ctx.fillRect(0, 0, Math.max(0, X(pos)), wh);
     }
     if (an) {
@@ -278,7 +297,7 @@ export function OverviewWave({ deck }: { deck: number }) {
         const x0 = X(reg[0]);
         const x1 = X(reg[1]);
         if (lp.on) {
-          ctx.fillStyle = "rgba(8,9,11,0.55)";
+          ctx.fillStyle = "rgba(13,13,16,0.55)";
           ctx.fillRect(0, 0, Math.max(0, x0), wh);
           ctx.fillRect(x1, 0, Math.max(0, w - x1), wh);
         }
@@ -308,7 +327,7 @@ export function OverviewWave({ deck }: { deck: number }) {
           ctx.textAlign = "center";
           const cx = Math.min(w - 30 * dpr, Math.max(30 * dpr, (x0 + x1) / 2));
           const tw = ctx.measureText(txt).width + 10 * dpr;
-          ctx.fillStyle = "rgba(8,9,11,0.85)";
+          ctx.fillStyle = "rgba(13,13,16,0.85)";
           ctx.fillRect(cx - tw / 2, 3 * dpr, tw, 16 * dpr);
           ctx.fillStyle = col;
           ctx.fillText(txt, cx, 5 * dpr);
@@ -347,7 +366,7 @@ export function OverviewWave({ deck }: { deck: number }) {
       if (tr && tr.from_deck === deck) {
         const s = an.first_beat + (tr.trigger_beat * 60) / an.bpm;
         const e = s + (tr.length_beats * 60) / an.bpm;
-        ctx.fillStyle = "rgba(255,171,61,0.35)";
+        ctx.fillStyle = "rgba(251,191,36,0.35)";
         ctx.fillRect(X(s), 0, Math.max(2, X(e) - X(s)), wh);
       }
     }
@@ -376,7 +395,7 @@ export function OverviewWave({ deck }: { deck: number }) {
         const past = pos >= l.e + 0.3;
         const fits = ctx.measureText(l.text).width <= (X(l.e) - x0) * 1.15 + 20 * dpr;
         // a tick where each line starts
-        ctx.fillStyle = sung ? "#5fd4c4" : "rgba(95,212,196,0.45)";
+        ctx.fillStyle = sung ? "#5eead4" : "rgba(94,234,212,0.45)";
         ctx.fillRect(Math.round(x0), ty + 3 * dpr, Math.max(1, Math.round(dpr)), textH - 6 * dpr);
         ctx.save();
         ctx.beginPath();
@@ -389,18 +408,18 @@ export function OverviewWave({ deck }: { deck: number }) {
             const [word, s, e] = ly.words[i];
             const tw = ctx.measureText(word).width;
             const x = Math.max(X(s) + 3 * dpr, lastEnd + space);
-            ctx.fillStyle = pos >= s && pos < e + 0.05 ? "#5fd4c4" : s < pos ? "rgba(217,221,226,0.45)" : "#d9dde2";
+            ctx.fillStyle = pos >= s && pos < e + 0.05 ? "#5eead4" : s < pos ? "rgba(237,237,239,0.45)" : THEME.text;
             ctx.fillText(word, x, yy);
             lastEnd = x + tw;
           }
         } else {
           // zoomed out: the line from where it starts, as far as the next one
-          ctx.fillStyle = sung ? "#ffffff" : past ? "rgba(217,221,226,0.45)" : "#c3c9d0";
+          ctx.fillStyle = sung ? "#ffffff" : past ? "rgba(237,237,239,0.45)" : "#c3c9d0";
           ctx.fillText(l.text, x0 + 3 * dpr, yy);
           const tw = ctx.measureText(l.text).width;
           if (x0 + 3 * dpr + tw > limit) {
             const g = ctx.createLinearGradient(limit - 18 * dpr, 0, limit, 0);
-            g.addColorStop(0, "rgba(8,9,11,0)");
+            g.addColorStop(0, "rgba(13,13,16,0)");
             g.addColorStop(1, TEXT_BG);
             ctx.fillStyle = g;
             ctx.fillRect(limit - 18 * dpr, ty, 18 * dpr, textH);
@@ -409,14 +428,14 @@ export function OverviewWave({ deck }: { deck: number }) {
         ctx.restore();
       }
       if (!lines.length) {
-        ctx.fillStyle = "#5b616a";
+        ctx.fillStyle = THEME.dim;
         ctx.fillText("no singing in this song", 6 * dpr, yy);
       }
     } else if (ly?.state === "working") {
-      ctx.fillStyle = "#5b616a";
+      ctx.fillStyle = THEME.dim;
       ctx.fillText("finding the lyrics…", 6 * dpr, yy);
     } else if (ly?.state === "error") {
-      ctx.fillStyle = "#5b616a";
+      ctx.fillStyle = THEME.dim;
       ctx.fillText("lyrics unavailable", 6 * dpr, yy);
     }
 

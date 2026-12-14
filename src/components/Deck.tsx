@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
 import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, useCues, useStore } from "../lib/api";
@@ -37,7 +37,7 @@ function HotCues({ deck, trackId }: { deck: number; trackId: number | null }) {
           <button
             key={i}
             className={`pad ${set ? "set" : ""}`}
-            style={set ? { background: col, borderColor: col } : undefined}
+            style={set ? ({ "--pc": col } as CSSProperties) : undefined}
             disabled={trackId == null}
             title={set ? `${name ? name + " — " : ""}Jump (⇧-click deletes, right-click names / colours it)` : "Set hot cue here"}
             onClick={(e) =>
@@ -297,7 +297,7 @@ export function Deck({ deck }: { deck: number }) {
   const dragging = useDrag((s) => s.p != null);
   const now = ui?.deck_now[deck];
   const fromQueue = !!now && d?.item === now.uid;
-  const state = !d?.track_id ? "" : d.starting ? "STARTING" : d.playing ? "PLAYING" : d.ended ? "ENDED" : "READY";
+  const state = !d?.track_id ? "" : d.starting ? "Starting" : d.playing ? "Playing" : d.ended ? "Ended" : "Ready";
   const [lyrics, setLyrics] = useState<{ x: number; y: number } | null>(null);
   const [loopMenu, setLoopMenu] = useState<{ x: number; y: number } | null>(null);
   const [mixMenu, setMixMenu] = useState<{ x: number; y: number } | null>(null);
@@ -321,9 +321,9 @@ export function Deck({ deck }: { deck: number }) {
           </div>
           <div className="artist">
             <span className="artist-name">{track?.artist}</span>
-            {track?.path.startsWith("audius://") && <span className="src-badge">AUDIUS</span>}
+            {track?.path.startsWith("audius://") && <span className="src-badge">Audius</span>}
             {track?.path.startsWith("stem://") && (
-              <span className="src-badge stem">{track.path.includes("/vocals") ? "VOCALS" : "INSTR"}</span>
+              <span className="src-badge stem">{track.path.includes("/vocals") ? "Vocals" : "Instr"}</span>
             )}
             {track && (
               <span className="meta">
@@ -334,10 +334,10 @@ export function Deck({ deck }: { deck: number }) {
         </div>
         <div className="deck-badges">
           {state && <span className={`badge state ${state.toLowerCase()}`}>{state}</span>}
-          {isMaster && <span className="badge master">MASTER</span>}
-          {incoming && <span className="badge ai">{tr!.state === "running" ? "MIXING IN" : "NEXT"}</span>}
-          {outgoing && tr!.state === "running" && <span className="badge out">MIXING OUT</span>}
-          {d?.xfading && d.playing && <span className="badge ai">BLENDING</span>}
+          {isMaster && <span className="badge master">Master</span>}
+          {incoming && <span className="badge ai">{tr!.state === "running" ? "Mixing in" : "Next"}</span>}
+          {outgoing && tr!.state === "running" && <span className="badge out">Mixing out</span>}
+          {d?.xfading && d.playing && <span className="badge ai">Blending</span>}
           {fromQueue && now!.start_bar != null && (
             <span
               className="badge seg click"
@@ -403,7 +403,7 @@ export function Deck({ deck }: { deck: number }) {
             onPointerLeave={(e) => e.buttons && api.deckCue(deck, false)}
             title="CUE — while playing: jump back to the cue point · while paused: set the cue here (hold to preview)"
           >
-            CUE
+            Cue
           </button>
           <button
             data-ai={`play:${deck}`}
@@ -415,7 +415,7 @@ export function Deck({ deck }: { deck: number }) {
             <Icon name={d?.playing ? "pause" : "play"} size={15} />
           </button>
           <button className="btn sync" disabled={!d?.track_id} onClick={() => api.deckSync(deck)} title="SYNC — match tempo and beat to the other deck">
-            SYNC
+            Sync
           </button>
         </div>
         <div className="ctl-group tools">
@@ -475,16 +475,16 @@ export function Deck({ deck }: { deck: number }) {
           </button>
         </div>
         <div className="ctl-group cues" title="Hot cues: click an empty pad to mark this spot, click a lit pad to jump there (⇧-click deletes)">
-          <span className="ctl-label">CUES</span>
+          <span className="ctl-label">Cues</span>
           <HotCues deck={deck} trackId={d?.track_id ?? null} />
           <MemoryCues deck={deck} trackId={d?.track_id ?? null} />
         </div>
       </div>
       <div className="deck-perf">
         <PerfRow deck={deck} />
+        <FxUnit deck={deck} />
         <TempoSlider deck={deck} />
       </div>
-      <FxUnit deck={deck} />
       <DeckQueue deck={deck} />
       {mixMenu && <MixMenu deck={deck} x={mixMenu.x} y={mixMenu.y} onClose={() => setMixMenu(null)} />}
       {loopMenu && (

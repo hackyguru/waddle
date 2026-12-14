@@ -107,7 +107,7 @@ export function AIPanel() {
       {armed && (
         <div className="next-card">
           <div className="next-label">
-            <span>NEXT MIX</span>
+            <span>Next mix</span>
             <span className="next-src">{armed.source === "auto" ? "auto" : "AI"}</span>
           </div>
           <div className="next-track">{trackName(byId.get(armed.to))}</div>

@@ -110,7 +110,7 @@ export function Sidebar() {
         </div>
       ))}
       <div className="side-head">
-        <span>PLAYLISTS</span>
+        <span>Playlists</span>
         <button title="New playlist" onClick={newPlaylist}>
           ＋
         </button>
@@ -427,10 +427,10 @@ export function Browser() {
                   <div className="td idx">{playing ? "▶" : idx + 1}</div>
                   <div className="td grow title-cell">
                     <span className="t-title">{t.title}</span>
-                    {isAudius(t) && <span className="src-badge" title={t.comment}>AUDIUS</span>}
+                    {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
                     {stemPart(t) && (
                       <span className="src-badge stem" title={t.comment}>
-                        {stemPart(t) === "vocals" ? "VOCALS" : "INSTR"}
+                        {stemPart(t) === "vocals" ? "Vocals" : "Instr"}
                       </span>
                     )}
                     {stemPart(t) && t.status !== "ok" && t.status !== "error" && <span className="stem-wait">separating…</span>}

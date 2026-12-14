@@ -85,7 +85,7 @@ export function DeckQueue({ deck }: { deck: number }) {
   return (
     <div className={`deck-queue ${overPanel ? "over" : ""} ${items.length === 0 ? "is-empty" : ""}`} data-drop={`queue:${deck}`}>
       <div className="dq-head">
-        <span className="dq-label">UP NEXT</span>
+        <span className="dq-label">Up next</span>
         {items.length > 0 && <span className="count">{items.length}</span>}
         <span className="dq-spacer" />
         {items.length > 0 && (

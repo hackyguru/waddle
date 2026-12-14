@@ -645,8 +645,8 @@ export function trackName(t: Track | undefined | null): string {
 }
 
 export const SECTION_COLORS: Record<string, string> = {
-  intro: "#3a4250",
-  drop: "#d0453b",
-  breakdown: "#2f6fbf",
-  outro: "#3a4250",
+  intro: "#3f3f46",
+  drop: "#f43f5e",
+  breakdown: "#818cf8",
+  outro: "#3f3f46",
 };

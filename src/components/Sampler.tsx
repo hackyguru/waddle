@@ -36,7 +36,7 @@ export function SamplerPanel() {
   return (
     <div className="sampler">
       <div className="sampler-head">
-        <b>SAMPLER</b>
+        <b>Sampler</b>
         <span className="dim">click a pad to play it on the next beat · right-click to change it · pads 1–8 / 9–16 are the left / right deck's pads in SAMPLER mode</span>
         <label className="sampler-vol" title="Sampler volume">
           VOL

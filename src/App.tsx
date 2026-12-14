@@ -73,7 +73,7 @@ function RecButton() {
       }
     >
       <span className="dot" />
-      {rec ? t : "REC"}
+      {rec ? t : "Rec"}
     </button>
   );
 }
@@ -87,16 +87,16 @@ function TopBar() {
     <div className="topbar">
       <div className="brand">
         <img src="/penguin.svg" alt="" />
-        <span>WADDLE</span>
+        <span>Waddle</span>
       </div>
       <div className="top-center">
         <div className="master-bpm">
-          <span className="lbl">MASTER</span>
+          <span className="lbl">Master</span>
           <span className="val">{master && master.bpm > 0 ? master.bpm.toFixed(2) : "---.--"}</span>
           <span className="lbl">BPM</span>
         </div>
-        {ui?.autopilot && <div className="pill auto">AUTOPILOT</div>}
-        {tr?.state === "running" && <div className="pill mixing">MIXING · {tr.style.replace("_", " ")}</div>}
+        {ui?.autopilot && <div className="pill auto">Autopilot</div>}
+        {tr?.state === "running" && <div className="pill mixing">Mixing · {tr.style.replace("_", " ")}</div>}
       </div>
       <button
         className={`top-sampler ${samplerOpen ? "on" : ""}`}
@@ -104,7 +104,7 @@ function TopBar() {
         onClick={() => useSamplerOpen.setState({ open: !samplerOpen })}
         title="Sampler — 16 pads of one-shots and loops, on the beat"
       >
-        ▦ SAMPLER
+        ▦ Sampler
       </button>
       <RecButton />
       <div className="top-right">
