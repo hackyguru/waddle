@@ -65,7 +65,7 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
       ctx.globalAlpha = 1;
       ctx.font = `500 ${12 * dpr}px -apple-system, system-ui, sans-serif`;
       ctx.textAlign = "center";
-      const label = `Deck ${deck + 1} · drop a song here`;
+      const label = `Deck ${deck + 1}`;
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = THEME.bg;
       ctx.fillRect(w / 2 - tw / 2 - 12 * dpr, mid - 10 * dpr, tw + 24 * dpr, 20 * dpr);

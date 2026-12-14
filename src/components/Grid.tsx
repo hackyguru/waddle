@@ -103,7 +103,6 @@ export function GridPanel({ deck, x, y, onClose }: { deck: number; x: number; y:
           </button>
         </div>
         <div className="grid-row foot">
-          <span className="dim">Pause on a kick, then Beat here. Shifts move every line.</span>
           {an.grid_orig && (
             <button className="pbtn" onClick={() => run("reset")} title={`Back to the analyzed grid (${an.grid_orig[0].toFixed(2)} BPM)`}>
               Reset

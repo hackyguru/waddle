@@ -156,10 +156,6 @@ export function SegmentPicker() {
           ✂ {track?.title}
           <span className="dim small"> {track?.artist}</span>
         </div>
-        <div className="dim small">
-          Drag across the waveform to pick bars (snaps to 4 bars, hold ⌥ for single bars), or click a section. The segment is beat-matched to
-          the other deck and blends in on the bar.
-        </div>
         <canvas
           ref={ref}
           className="seg-wave"

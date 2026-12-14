@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, toast, trackName, useStore, type LogEntry } from "../lib/api";
 
 const PRESETS = [
-  { title: "Liquid DnB", sub: "Mellow and soulful, building to rolling", brief: "Liquid drum & bass — start mellow and soulful, build to rolling by the end" },
-  { title: "Deep house sunset", sub: "Warm and groovy, ~120 BPM", brief: "Deep house sunset set, warm and groovy, ~120 BPM" },
-  { title: "Peak-time techno", sub: "Driving and dark", brief: "Peak-time techno, driving and dark" },
-  { title: "Disco warm-up", sub: "Feel-good disco & nu-disco", brief: "Feel-good disco & nu-disco warm-up" },
+  { title: "Liquid DnB", brief: "Liquid drum & bass — start mellow and soulful, build to rolling by the end" },
+  { title: "Deep house sunset", brief: "Deep house sunset set, warm and groovy, ~120 BPM" },
+  { title: "Peak-time techno", brief: "Peak-time techno, driving and dark" },
+  { title: "Disco warm-up", brief: "Feel-good disco & nu-disco warm-up" },
 ];
 
 /** How a log line is shown: chat bubbles for the conversation, slim rows for
@@ -78,6 +78,7 @@ export function AIPanel() {
     try {
       await api.aiBrief(brief);
       setText("");
+      document.querySelector<HTMLTextAreaElement>(".composer textarea")?.style.removeProperty("height");
     } catch (e) {
       toast(String(e));
     }
@@ -99,9 +100,25 @@ export function AIPanel() {
             {status === "planning" ? "Planning the set…" : status === "connected" ? "Claude Code ready" : "No AI connected"}
           </div>
         </div>
-        <button className="ai-connect" title="Connect your AI" onClick={() => setShowConnect(true)}>
-          ⚡
-        </button>
+        <div className="ai-actions">
+          {armed && (
+            <button className="hbtn" data-ai="mixnow" title="Mix into the next track now" onClick={() => api.skip().catch((e) => toast(String(e)))}>
+              ⏭ <span>Mix now</span>
+            </button>
+          )}
+          {playing ? (
+            <button className="hbtn stop" data-ai="stop" title="Stop the set" onClick={() => api.stopSet()}>
+              ■ <span>Stop</span>
+            </button>
+          ) : (
+            <button className="hbtn go" data-ai="start" title="Start from the queue" onClick={() => api.startSet().then(toast).catch((e) => toast(String(e)))}>
+              ▶ <span>Start</span>
+            </button>
+          )}
+          <button className="ai-connect" title="Connect your AI" onClick={() => setShowConnect(true)}>
+            ⚡
+          </button>
+        </div>
       </div>
 
       {armed && (
@@ -126,15 +143,11 @@ export function AIPanel() {
         {!chatted && (
           <div className="welcome">
             <div className="welcome-title">What should we play?</div>
-            <div className="welcome-sub">
-              Describe a vibe or name songs. Your DJ picks tracks from your library, plans every transition and mixes them live.
-            </div>
             {!playing && (
               <div className="preset-grid">
                 {PRESETS.map((p) => (
                   <button key={p.title} className="preset" onClick={() => submit(p.brief)}>
                     <b>{p.title}</b>
-                    <span>{p.sub}</span>
                   </button>
                 ))}
               </div>
@@ -182,17 +195,6 @@ export function AIPanel() {
       </div>
 
       <div className="composer">
-        <div className="set-bar">
-          <button className="set-btn" data-ai="start" title="Start from the queue" disabled={!!playing} onClick={() => api.startSet().then(toast).catch((e) => toast(String(e)))}>
-            ▶ Start
-          </button>
-          <button className="set-btn" data-ai="mixnow" title="Mix into the next track now" disabled={!armed} onClick={() => api.skip().catch((e) => toast(String(e)))}>
-            ⏭ Mix now
-          </button>
-          <button className="set-btn stop" data-ai="stop" title="Stop the set" disabled={!playing} onClick={() => api.stopSet()}>
-            ■ Stop
-          </button>
-        </div>
         <div className="input-wrap">
           <textarea
             placeholder={playing ? "“Play High On Life next”, “more energy”…" : "“Liquid DnB, mellow to rolling”…"}
@@ -204,7 +206,12 @@ export function AIPanel() {
                 submit(text);
               }
             }}
-            rows={2}
+            rows={1}
+            onInput={(e) => {
+              const t = e.currentTarget;
+              t.style.height = "auto";
+              t.style.height = `${Math.min(t.scrollHeight, 96)}px`;
+            }}
           />
           {ui?.agent_running ? (
             <button className="send stop" title="Stop the AI" onClick={() => api.aiStop()}>

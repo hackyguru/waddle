@@ -165,8 +165,6 @@ const MIX_STYLES: [string, string, string][] = [
 function MixMenu({ deck, x, y, onClose }: { deck: number; x: number; y: number; onClose: () => void }) {
   const [style, setStyle] = useState("blend");
   const [bars, setBars] = useState<number | undefined>(8);
-  const d = useStore((s) => s.ui?.engine.decks[deck]);
-  const looping = !!d?.playing && (d.repeat || d.segment);
   const go = () => {
     onClose();
     api
@@ -178,19 +176,11 @@ function MixMenu({ deck, x, y, onClose }: { deck: number; x: number; y: number; 
     <Popover x={x} y={y} width={300} onClose={onClose}>
       <div className="sm-title">
         Mix <b>Deck {2 - deck}</b> → <b>Deck {deck + 1}</b>
-        <small>
-          {d?.playing
-            ? looping
-              ? "The loop keeps going; as the mix starts it lets go and its music comes back. The other deck fades out."
-              : "This deck keeps playing; the other one fades out."
-            : "Starts from where this deck is cued, beat-matched, on the next bar."}
-        </small>
       </div>
       {MIX_STYLES.map(([k, l, help]) => (
-        <button key={k} className={style === k ? "on" : ""} onClick={() => setStyle(k)}>
+        <button key={k} className={style === k ? "on" : ""} onClick={() => setStyle(k)} title={help}>
           {style === k ? "● " : "○ "}
           {l}
-          <small>{help}</small>
         </button>
       ))}
       {style !== "cut" && (
@@ -317,7 +307,7 @@ export function Deck({ deck }: { deck: number }) {
         <div className="deck-num">{deck + 1}</div>
         <div className="deck-title">
           <div className="title" title={track?.title}>
-            {track?.title ?? <span className="dim">Empty — drag a song here</span>}
+            {track?.title ?? <span className="dim">No track</span>}
           </div>
           <div className="artist">
             <span className="artist-name">{track?.artist}</span>
@@ -499,7 +489,7 @@ export function Deck({ deck }: { deck: number }) {
               api.exitLoop(deck).catch((er) => toast(String(er)));
             }}
           >
-            ✕ Leave the loop<small>The song plays on from here</small>
+            ✕ Leave the loop
           </button>
         </Popover>
       )}

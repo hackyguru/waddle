@@ -188,7 +188,7 @@ export function Preferences() {
                   ))}
                 </select>
               </Row>
-              <Row label="Buffer size" hint="Smaller = lower latency, more CPU. Raise it if you hear clicks.">
+              <Row label="Buffer size">
                 <select value={draft.audio.buffer_size ?? ""} onChange={(e) => set((d) => void (d.audio.buffer_size = e.target.value ? Number(e.target.value) : null))}>
                   <option value="">Device default</option>
                   {BUFFER_SIZES.filter((b) => (dev?.buffer_min ?? 0) <= b && b <= (dev?.buffer_max ?? 1e9)).map((b) => (
@@ -200,7 +200,7 @@ export function Preferences() {
                 {latency != null && <span className="pref-hint inline">≈ {latency.toFixed(1)} ms</span>}
               </Row>
               <h3>Output routing</h3>
-              <Row label="Master out" hint="Speakers / PA">
+              <Row label="Master out">
                 <select
                   value={pairLabel(draft.audio.master_out ?? [0, 1])}
                   onChange={(e) => set((d) => void (d.audio.master_out = pairs.find((p) => pairLabel(p) === e.target.value) ?? [0, 1]))}
@@ -210,7 +210,7 @@ export function Preferences() {
                   ))}
                 </select>
               </Row>
-              <Row label="Headphones out" hint={channels < 4 ? "Needs a 4-channel interface (e.g. your controller's sound card)" : "Pre-listen (cue) the next track"}>
+              <Row label="Headphones out" hint={channels < 4 ? "Needs a 4-channel interface" : undefined}>
                 <select
                   value={pairLabel(draft.audio.cue_out)}
                   disabled={channels < 4}
@@ -224,7 +224,7 @@ export function Preferences() {
                     ))}
                 </select>
               </Row>
-              <Row label="Master limiter" hint="Soft-clips peaks so the master never distorts">
+              <Row label="Master limiter">
                 <Toggle on={draft.mixing.limiter} onChange={(v) => set((d) => void (d.mixing.limiter = v))} />
               </Row>
               <div className="pref-status">
@@ -240,7 +240,7 @@ export function Preferences() {
               <Row label="Enable controllers">
                 <Toggle on={draft.controller.enabled} onChange={(v) => set((d) => void (d.controller.enabled = v))} />
               </Row>
-              <Row label="Device" hint="Auto-detect connects the first Pioneer DDJ found">
+              <Row label="Device">
                 <select value={draft.controller.port ?? ""} onChange={(e) => set((d) => void (d.controller.port = e.target.value || null))}>
                   <option value="">Auto-detect</option>
                   {(ctl?.inputs ?? []).map((n) => (
@@ -251,7 +251,7 @@ export function Preferences() {
                   Reconnect
                 </button>
               </Row>
-              <Row label="Use controller's sound card" hint="On connect, play the master through it (1–2) and route headphones to 3–4. Unplugging switches back.">
+              <Row label="Use controller's sound card" hint="Master 1–2, headphones 3–4">
                 <Toggle on={draft.controller.auto_audio} onChange={(v) => set((d) => void (d.controller.auto_audio = v))} />
               </Row>
               <Row label="Mapping preset">
@@ -285,7 +285,6 @@ export function Preferences() {
               </div>
 
               <h3>MIDI Learn {ctl?.learning && <span className="learning">— move or press a control now… <button className="btn small" onClick={() => api.midiCancelLearn()}>Cancel</button></span>}</h3>
-              <div className="pref-hint">Custom mappings override the preset. Save first if you changed the device above.</div>
               <div className="learn-grid">
                 {LEARNABLE.map(([action, label, perDeck]) => (
                   <div key={action} className="learn-row">
@@ -321,7 +320,7 @@ export function Preferences() {
           {tab === "mixing" && (
             <>
               <h3>Mixing</h3>
-              <Row label="Sync range" hint="Max tempo change to beat-match a track; beyond it the AI uses an echo-out">
+              <Row label="Sync range">
                 <select value={draft.mixing.sync_range_pct} onChange={(e) => set((d) => void (d.mixing.sync_range_pct = Number(e.target.value)))}>
                   {[4, 6, 8, 10, 16].map((r) => (
                     <option key={r} value={r}>
@@ -330,7 +329,7 @@ export function Preferences() {
                   ))}
                 </select>
               </Row>
-              <Row label="Tempo slider range" hint="On-screen and hardware tempo fader">
+              <Row label="Tempo slider range">
                 <select value={draft.mixing.tempo_slider_pct} onChange={(e) => set((d) => void (d.mixing.tempo_slider_pct = Number(e.target.value)))}>
                   {[6, 8, 10, 16, 100].map((r) => (
                     <option key={r} value={r}>
@@ -339,7 +338,7 @@ export function Preferences() {
                   ))}
                 </select>
               </Row>
-              <Row label="Default transition" hint="Used when the AI hasn't planned a pair">
+              <Row label="Default transition">
                 <select value={draft.mixing.default_style} onChange={(e) => set((d) => void (d.mixing.default_style = e.target.value))}>
                   {STYLES.map((s) => (
                     <option key={s} value={s}>
@@ -348,18 +347,18 @@ export function Preferences() {
                   ))}
                 </select>
               </Row>
-              <Row label="Quantize" hint="Snap cue and hot cue points to the beat grid">
+              <Row label="Quantize">
                 <Toggle on={draft.mixing.quantize} onChange={(v) => set((d) => void (d.mixing.quantize = v))} />
               </Row>
               <Row
                 label="Prepare vocals / music"
-                hint="Separate each song loaded on a deck in the background (about a minute, low priority) so the VOCALS / MUSIC buttons work instantly. Off: it happens when you first press one."
+                hint="For songs on the decks"
               >
                 <Toggle on={draft.mixing.auto_stems} onChange={(v) => set((d) => void (d.mixing.auto_stems = v))} />
               </Row>
               <Row
                 label="Prepare the whole library"
-                hint="Also prepare every other song in the background, newest imports first (vocals / music, then lyrics), so the AI DJ knows each song's verses, choruses and hooks. One song at a time, low priority. Off: only songs on the decks and in the set."
+                hint="Every song, in the background"
               >
                 <Toggle on={draft.mixing.prepare_library} onChange={(v) => set((d) => void (d.mixing.prepare_library = v))} />
               </Row>
@@ -369,12 +368,12 @@ export function Preferences() {
           {tab === "library" && (
             <>
               <h3>Analysis</h3>
-              <Row label="BPM range" hint="Detection picks tempos inside this range (fixes half/double errors). DnB-only crates: 140–190.">
+              <Row label="BPM range" hint="DnB crates: 140–190">
                 <input type="number" value={draft.library.bpm_min} onChange={(e) => set((d) => void (d.library.bpm_min = Number(e.target.value)))} />
                 <span className="dim">to</span>
                 <input type="number" value={draft.library.bpm_max} onChange={(e) => set((d) => void (d.library.bpm_max = Number(e.target.value)))} />
               </Row>
-              <Row label="Re-analyze" hint="Runs analysis again for every track with the current settings">
+              <Row label="Re-analyze">
                 <button
                   className="btn small"
                   onClick={async () => {
@@ -393,13 +392,13 @@ export function Preferences() {
             <>
               <h3>AI DJ</h3>
               <Row label="Claude Code">{claude ? <span className="ok">● {claude}</span> : <span className="pref-error">Not found</span>}</Row>
-              <Row label="Keep the set going" hint="Ask the AI for more tracks when the queue runs low">
+              <Row label="Keep the set going">
                 <Toggle on={draft.ai.auto_extend} onChange={(v) => set((d) => void (d.ai.auto_extend = v))} />
               </Row>
-              <Row label="AI cursor" hint="Act out every AI action on screen — searching, dragging tracks onto decks, pressing play, riding the knobs">
+              <Row label="AI cursor">
                 <Toggle on={draft.ai.cursor} onChange={(v) => set((d) => void (d.ai.cursor = v))} />
               </Row>
-              <Row label="Model" hint="Passed to Claude Code as --model (e.g. sonnet, opus). Empty = your default.">
+              <Row label="Model" hint="Empty = default">
                 <input type="text" placeholder="default" value={draft.ai.model ?? ""} onChange={(e) => set((d) => void (d.ai.model = e.target.value || null))} />
               </Row>
             </>

@@ -141,7 +141,6 @@ export function Sidebar() {
             <PlaylistItem key={p.id} id={p.id} name={p.name} n={p.tracks.length} smart={!!p.smart} on={view === `pl:${p.id}`} onMenu={(x, y) => setPlMenu({ id: p.id, x, y })} />
           ),
         )}
-        {!playlists.length && <div className="pl-empty">Make one with ＋, then drag songs onto it</div>}
       </div>
       {plMenu && (
         <Popover x={plMenu.x} y={plMenu.y} width={220} onClose={() => setPlMenu(null)}>
@@ -194,7 +193,6 @@ export function Sidebar() {
       <button className="btn add-folder" onClick={addFolder}>
         + Add folder
       </button>
-      <div className="import-hint">MP3, M4A, MP4, FLAC, WAV, AIFF — or drop files anywhere</div>
       {ui && ui.library_pending > 0 && (
         <div className="analyzing">
           <div className="spinner" /> Analyzing {ui.library_pending} track{ui.library_pending === 1 ? "" : "s"}
@@ -396,14 +394,14 @@ export function Browser() {
               {view === "collection" && tracks.length === 0 ? (
                 <>
                   <div className="empty-title">Your crate is empty</div>
-                  <div>Drop MP3 / MP4 files or folders here, or use Import on the left. Waddle analyzes BPM, key, beat grid, energy and phrases locally.</div>
+                  <div>Drop music here to import</div>
                 </>
               ) : view === "queue" ? (
-                <div>Nothing queued. Describe a set in the AI DJ panel →</div>
+                <div>Nothing queued</div>
               ) : pl && !pl.smart && !pl.tracks.length ? (
-                <div>Drag songs from the collection onto “{pl.name}” in the sidebar.</div>
+                <div>Empty playlist</div>
               ) : pl?.smart ? (
-                <div>No songs match these rules yet — right-click the playlist to edit them.</div>
+                <div>No matches</div>
               ) : (
                 <div>No tracks</div>
               )}
@@ -511,14 +509,14 @@ export function Browser() {
                     api.playNext(t.id, false).then((m) => toast(`⏭ ${m}`, undefined, 6000)).catch((err) => toast(String(err))),
                   )}
                 >
-                  ⏭ Play next in the AI set<small>Mixes in at the current song's outro</small>
+                  ⏭ Play next in the AI set
                 </button>
                 <button
                   onClick={run(() =>
                     api.playNext(t.id, true).then((m) => toast(`⚡ ${m}`, undefined, 6000)).catch((err) => toast(String(err))),
                   )}
                 >
-                  ⚡ Mix into the AI set now<small>At the next 8-bar phrase</small>
+                  ⚡ Mix into the AI set now
                 </button>
                 <div className="sm-sep" />
                 {manualPl && (

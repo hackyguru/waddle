@@ -37,9 +37,8 @@ export function SamplerPanel() {
     <div className="sampler">
       <div className="sampler-head">
         <b>Sampler</b>
-        <span className="dim">click a pad to play it on the next beat · right-click to change it · pads 1–8 / 9–16 are the left / right deck's pads in SAMPLER mode</span>
         <label className="sampler-vol" title="Sampler volume">
-          VOL
+          Vol
           <input type="range" min={0} max={1.2} step={0.01} value={vol} onChange={(e) => api.samplerVolume(Number(e.target.value))} />
         </label>
         <button className="pbtn sm" onClick={() => useSamplerOpen.setState({ open: false })} title="Close">
@@ -89,7 +88,7 @@ export function SamplerPanel() {
             </div>
           )}
           <div className="sm-sep" />
-          <div className="sm-sub">Grab a loop from a deck (from the beat it's on)</div>
+          <div className="sm-sub">From a deck</div>
           <div className="grab-row">
             {[0, 1].map((d) => (
               <div key={d} className="grab-deck">

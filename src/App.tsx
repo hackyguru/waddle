@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, toast, importMusic, useStore } from "./lib/api";
@@ -11,6 +11,7 @@ import { AIPanel } from "./components/AIPanel";
 import { Preferences } from "./components/Preferences";
 import { SegmentPicker } from "./components/SegmentPicker";
 import { useDrag } from "./lib/drag";
+import { useLayout } from "./lib/layout";
 import { AICursor } from "./components/AICursor";
 
 function MainBrowser() {
@@ -107,6 +108,7 @@ function TopBar() {
         ▦ Sampler
       </button>
       <RecButton />
+      <WavesToggle />
       <div className="top-right">
         <ControllerChip />
         <span className="out" title="Audio output">
@@ -119,6 +121,54 @@ function TopBar() {
         </button>
       </div>
     </div>
+  );
+}
+
+function WavesToggle() {
+  const on = useLayout((s) => s.waves);
+  return (
+    <button
+      className={`top-waves ${on ? "on" : ""}`}
+      onClick={() => useLayout.setState({ waves: !on })}
+      title={on ? "Hide the big waveforms — more room for the decks and library" : "Show the big scrolling waveforms"}
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+        <path d="M1 7h1M4 4v6M7 2v10M10 5v4M13 7h0" />
+      </svg>
+      Waves
+    </button>
+  );
+}
+
+/** Drag to give the library more or less height; double-click for automatic. */
+function Splitter() {
+  const drag = (e: RPointerEvent<HTMLDivElement>) => {
+    const lower = document.querySelector<HTMLElement>(".app > .lower");
+    if (!lower) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    const h0 = lower.getBoundingClientRect().height;
+    const el = e.currentTarget;
+    const move = (ev: PointerEvent) => {
+      const max = window.innerHeight - 160;
+      useLayout.setState({ lowerH: Math.round(Math.max(190, Math.min(max, h0 + (y0 - ev.clientY)))) });
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.classList.remove("dragging");
+    };
+    el.classList.add("dragging");
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+  return (
+    <div
+      className="splitter"
+      onPointerDown={drag}
+      onDoubleClick={() => useLayout.setState({ lowerH: null })}
+      title="Drag to resize the library · double-click to reset"
+    />
   );
 }
 
@@ -141,10 +191,6 @@ function ConnectModal() {
     <div className="modal-bg" onClick={() => setShow(false)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">Connect your AI</div>
-        <p>
-          Waddle runs a local MCP server. Your AI gets tools to search your library, queue tracks and plan every transition — the
-          engine executes them on the beat.
-        </p>
         <div className="step">
           <div className="step-h">
             <b>1. Claude Code (built-in)</b>
@@ -167,7 +213,6 @@ function ConnectModal() {
             {info?.command}
             <span className="copy">{copied === "cmd" ? "copied" : "copy"}</span>
           </div>
-          <div className="dim small">Then ask: “play me a liquid DnB set from my library”.</div>
         </div>
         <div className="step">
           <div className="step-h">
@@ -213,7 +258,6 @@ function DropZone() {
     <div className="drop-overlay">
       <div className="drop-box">
         <div className="drop-title">Drop to import</div>
-        <div className="dim">MP3, M4A, MP4, FLAC, WAV, AIFF files or whole folders</div>
       </div>
     </div>
   );
@@ -252,20 +296,25 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const waves = useLayout((s) => s.waves);
+  const lowerH = useLayout((s) => s.lowerH);
   return (
     <div className="app">
       <TopBar />
       <SamplerPanel />
-      <div className="waves">
-        <ScrollingWave deck={0} />
-        <ScrollingWave deck={1} />
-      </div>
-      <div className="decks">
+      {waves && (
+        <div className="waves">
+          <ScrollingWave deck={0} />
+          <ScrollingWave deck={1} />
+        </div>
+      )}
+      <div className={`decks ${lowerH != null ? "fill" : ""}`}>
         <Deck deck={0} />
         <Mixer />
         <Deck deck={1} />
       </div>
-      <div className="lower">
+      <Splitter />
+      <div className="lower" style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
         <Sidebar />
         <MainBrowser />
         <AIPanel />

@@ -4741,3 +4741,308 @@ input[type="range"] {
 .mix-style.dim {
   color: var(--dim);
 }
+
+/* ---- layout controls: waveforms toggle, library splitter */
+.top-sampler,
+.top-waves {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--dim2);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.top-waves {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.top-sampler:hover,
+.top-waves:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.top-waves.on {
+  color: var(--text);
+}
+.top-sampler.on {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.splitter {
+  flex: none;
+  height: 10px;
+  margin: -9px 0;
+  position: relative;
+  z-index: 5;
+  cursor: row-resize;
+  touch-action: none;
+}
+.splitter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 44px;
+  height: 4px;
+  margin-left: -22px;
+  border-radius: 999px;
+  background: var(--line2);
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background 0.15s,
+    width 0.15s,
+    margin 0.15s;
+}
+.splitter:hover::after,
+.splitter.dragging::after {
+  opacity: 1;
+}
+.splitter.dragging::after {
+  background: var(--accent);
+  width: 72px;
+  margin-left: -36px;
+}
+.app > .decks.fill {
+  flex: 1 1 0;
+}
+
+/* ---- AI DJ chat: your messages in the accent, the DJ's voice as a calm card */
+.bubble.you {
+  background: var(--accent);
+  box-shadow: 0 4px 16px rgba(139, 124, 255, 0.22);
+}
+.bubble.ai {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.say-card {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-left: 0;
+  color: var(--text);
+  position: relative;
+  padding: 9px 12px 9px 14px;
+  border-radius: 12px;
+  border-top-left-radius: 4px;
+}
+.say-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(var(--a), var(--b));
+}
+.say-card .say-mark {
+  color: var(--accent-text);
+}
+.ev-time,
+.act-time {
+  color: #52525b;
+}
+.act-head {
+  color: var(--dim);
+}
+.act-count {
+  background: var(--hover);
+}
+.ev.now {
+  color: var(--text);
+}
+
+/* ---- AI DJ panel v2: compact header with the set controls, airy feed, one-line composer */
+.lower {
+  grid-template-columns: clamp(150px, 12vw, 200px) minmax(0, 1fr) clamp(300px, 27vw, 470px);
+}
+.ai-head {
+  padding: 8px 10px 8px 12px;
+  gap: 9px;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+.ai-avatar {
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  background: var(--raised);
+  border: 0;
+}
+.ai-name {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+.ai-status {
+  font-size: 10.5px;
+  margin-top: 0;
+}
+.ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.hbtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--raised);
+  color: var(--dim2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.hbtn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.hbtn.go {
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--ok);
+}
+.hbtn.stop {
+  background: rgba(248, 113, 113, 0.12);
+  color: var(--warn);
+}
+.ai-connect {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.ai-connect:hover {
+  background: var(--raised);
+}
+@container (max-width: 340px) {
+  .hbtn span {
+    display: none;
+  }
+}
+.ai-panel {
+  container-type: inline-size;
+}
+
+/* the feed: no boxes around the DJ's voice, just rhythm and spacing */
+.feed {
+  padding: 12px 14px;
+  gap: 10px;
+}
+.say-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0 0 0 12px;
+  color: var(--text);
+  line-height: 1.5;
+}
+.say-card::before {
+  top: 2px;
+  bottom: 2px;
+}
+.say-card .say-mark {
+  display: none;
+}
+.ev {
+  border-left: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--dim);
+  gap: 10px;
+}
+.ev.now {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: var(--dim2);
+  font-weight: 500;
+}
+.ev.now .ev-text::before {
+  content: "●";
+  font-size: 7px;
+  vertical-align: 2px;
+}
+.ev-time {
+  font-size: 10px;
+}
+.act-head {
+  padding: 0;
+  font-size: 10.5px;
+}
+.act-head:hover {
+  background: transparent;
+}
+.bubble {
+  font-size: 12.5px;
+  padding: 7px 12px;
+}
+
+/* composer: one line that grows */
+.composer {
+  padding: 8px 10px 10px;
+  background: transparent;
+  border-top: 1px solid var(--line);
+}
+.input-wrap {
+  align-items: center;
+  border-radius: 18px;
+  border-color: transparent;
+  background: var(--raised);
+  padding: 4px 4px 4px 14px;
+}
+.composer .input-wrap textarea {
+  min-height: 20px;
+  max-height: 96px;
+  padding: 4px 0;
+  resize: none;
+}
+.composer .input-wrap textarea::placeholder {
+  color: var(--dim);
+}
+.send {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
+  align-self: flex-end;
+}
+.send:disabled {
+  background: var(--hover);
+}
+.next-card {
+  margin: 8px 10px 0;
+  border-radius: var(--r-md);
+  border-color: rgba(139, 124, 255, 0.25);
+}
+
+/* slightly slimmer big waveforms, so the library and AI DJ get more room */
+@media (min-height: 881px) {
+  .waves {
+    grid-template-rows: 66px 66px;
+  }
+  .scroll-wave {
+    height: 66px;
+  }
+}

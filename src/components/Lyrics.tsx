@@ -210,11 +210,11 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
       <LoopFades deck={deck} />
       <div className="lp-body" ref={listRef}>
         {song == null ? (
-          <div className="lp-msg">Pick a song, or load one on this deck.</div>
+          <div className="lp-msg">No song</div>
         ) : !ly || ly.state === "working" || ly.state === "none" ? (
           <div className="lp-msg">
-            <span className="lp-spin" /> Listening to the vocals… a few seconds.
-            <small>The very first time it also downloads the lyrics model (~1.6 GB).</small>
+            <span className="lp-spin" /> Listening…
+            <small>First run downloads the lyrics model (1.6 GB)</small>
           </div>
         ) : ly.state === "error" ? (
           <div className="lp-msg err">Couldn't get the lyrics: {ly.error}</div>
@@ -223,7 +223,7 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
             <div className="lp-msg">Searching…</div>
           ) : hits.length === 0 ? (
             <div className="lp-msg">
-              Not sung like that (as heard). Try fewer words, or pick it from the lines — clear the search to see them all.
+              No match
             </div>
           ) : (
             hits.map((h, k) => (
@@ -260,7 +260,6 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
           ))
         )}
       </div>
-      <div className="lp-foot">Loops are whole bars, beat-matched to the other deck and start on its next bar. Turn Loop off on the deck to let it go.</div>
     </div>
   );
 }

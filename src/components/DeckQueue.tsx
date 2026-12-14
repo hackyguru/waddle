@@ -59,27 +59,25 @@ export function DeckQueue({ deck }: { deck: number }) {
   const d = ui.engine.decks[deck];
   const o = ui.engine.decks[1 - deck];
   const items = ui.deck_queues[deck];
-  const other = `deck ${2 - deck}`;
 
   let status: string;
   if (d.track_id == null) {
-    status = "Drag songs here. The first one goes on the deck; press ▶ and it comes in on the beat.";
+    status = "";
   } else if (d.starting) {
     const bars = d.start_beat != null ? Math.round((d.start_beat - o.beat) / 4) : 1;
-    status = bars > 1 ? `Comes in on ${other}'s bar ${Math.round(d.start_beat! / 4) + 1} — in ${bars} bars, beat-matched.` : `Coming in on ${other}'s next bar…`;
+    status = bars > 1 ? `In ${bars} bars` : "Next bar…";
   } else if (d.playing) {
-    if (d.repeat) status = items.length ? "Looping — turn Loop off and the next song blends in at the end." : "Looping this song.";
+    if (d.repeat) status = "Looping";
     else if (items.length && d.region) {
       const fadeSec = (items[0].fade_bars * 4 * 60) / (d.bpm || 120);
       const left = (d.region[1] - d.pos) / (d.rate || 1) - fadeSec;
-      status = left > 0 ? `Next song blends in ${fmtTime(left)}.` : "Blending into the next song…";
-    } else if (d.segment) status = "Fades out at the end of this part.";
-    else status = "Plays to the end.";
+      status = left > 0 ? `Next in ${fmtTime(left)}` : "Blending…";
+    } else status = "";
     if (d.xfading) status = "Blending…";
   } else if (d.ended) {
-    status = items.length ? "Starting the next song…" : "Finished.";
+    status = items.length ? "Starting next…" : "Finished";
   } else {
-    status = o.playing ? `Press ▶ and it comes in on ${other}'s next bar, beat-matched.` : "Press ▶ to start.";
+    status = "";
   }
 
   return (
@@ -105,9 +103,9 @@ export function DeckQueue({ deck }: { deck: number }) {
         </ActBtn>
       </div>
       {dragging ? (
-        <div className="dq-hint drop">⬇ Drop here to play it after the current song</div>
+        <div className="dq-hint drop">Drop to queue</div>
       ) : (
-        <div className="dq-hint">{items.length === 0 && d.track_id != null ? `${status} Drag songs here to play them next.` : status}</div>
+        status && <div className="dq-hint">{status}</div>
       )}
       {items.length > 0 && (
         <div className="dq-list">

@@ -48,10 +48,6 @@ export function AudiusBrowser() {
         />
         <div className="browser-count">{loading ? "searching…" : shownFor ? `${results.length} on Audius` : ""}</div>
       </div>
-      <div className="audius-note">
-        Streams from <b>audius.co</b> while the app runs — nothing is downloaded to your disk. Major-label releases usually aren't on
-        Audius; buy those and drop the files in.
-      </div>
       <div className="table">
         <div className="tr thead">
           <div className="th art" />
@@ -63,11 +59,10 @@ export function AudiusBrowser() {
           <div className="th actions" />
         </div>
         <div className="tbody">
-          {!loading && shownFor && results.length === 0 && <div className="empty">Nothing streamable on Audius for “{shownFor}”.</div>}
+          {!loading && shownFor && results.length === 0 && <div className="empty">No results</div>}
           {!shownFor && !loading && (
             <div className="empty">
               <div className="empty-title">Search Audius</div>
-              <div>Find a track, then drag it onto a deck — it streams in and gets analyzed (BPM, key, beat grid) in a few seconds.</div>
             </div>
           )}
           {results.map((t) => {
