@@ -159,7 +159,24 @@ pub struct ResolvedPlan {
 
 /// The first drop that has some build-up before it (≥ 4 bars in), as a bar of the track.
 pub fn first_drop(a: &Analysis) -> Option<f64> {
-    a.sections.iter().find(|s| s.kind == "drop" && s.start_bar >= 4).map(|s| s.start_bar as f64)
+    a.sections.iter().find(|s| s.kind == "drop" && s.start_bar >= 4).map(|s| landing(a, s.start_bar as f64))
+}
+
+/// Where a drop really hits: section boundaries sit on the phrase, but many drops leave a
+/// bar or two of silence first. Swapping the bass into that gap leaves a hole, so past
+/// such a gap move up to 3 bars later, onto the first bar where the bass arrives.
+fn landing(a: &Analysis, d: f64) -> f64 {
+    let at = d as usize;
+    let bass = |b: usize| a.bar_bass.get(b).copied().unwrap_or(0.0);
+    let peak = (at..at + 8).map(bass).fold(0.0f32, f32::max);
+    if peak <= 0.0 {
+        return d;
+    }
+    match (at..=at + 3).find(|&b| bass(b) >= 0.6 * peak) {
+        // only past a real gap: a drop that simply starts a little lighter stays put
+        Some(b) if (at..b).any(|g| bass(g) < 0.35 * peak) => b as f64,
+        _ => d,
+    }
 }
 
 /// Where a pro hands this track over: the end of its second drop (the first drop's end if
@@ -185,7 +202,7 @@ pub fn tail_bars(style: Style, length: f64) -> f64 {
 
 /// The next drop at or after `bar` (≥ 1 beat ahead).
 pub fn next_drop(a: &Analysis, bar: f64) -> Option<f64> {
-    a.sections.iter().map(|s| (s.kind.as_str(), s.start_bar as f64)).find(|&(k, b)| k == "drop" && b >= bar + 0.25).map(|(_, b)| b)
+    a.sections.iter().map(|s| (s.kind.as_str(), s.start_bar as f64)).find(|&(k, b)| k == "drop" && b >= bar + 0.25).map(|(_, b)| landing(a, b))
 }
 
 pub fn auto_plan(from: &Track, to: &Track, style: Style) -> TransitionPlan {
@@ -348,7 +365,11 @@ pub fn compile(
             // outgoing drop (lows cut, mids/highs tucked), the drops meet on the swap and
             // the outgoing rings out over the new drop
             let pre = swap.max(0.25);
-            lanes.push(("in.volume", vec![(0.0, 0.0), ((4.0f64).min(pre / 2.0), 0.85), (pre, 1.0)]));
+            // comes up to -3 dB, so the overlap doesn't pile loudness on top of the drop
+            let up = (4.0f64).min(pre / 2.0);
+            let mut v = fade_in(0.0, up, 0.7);
+            v.push((pre, 1.0));
+            lanes.push(("in.volume", v));
             lanes.push(("in.eq_low", vec![(0.0, 0.0), (sw0, 0.0), (swap, 1.0)]));
             lanes.push(("in.eq_mid", vec![(0.0, if r.vocal_carry { 0.8 } else { 0.6 }), (pre, 1.0)]));
             lanes.push(("in.eq_high", vec![(0.0, 0.5), (pre, 1.0)]));
@@ -358,7 +379,10 @@ pub fn compile(
             lanes.push(("out.volume", out_fade(swap, l)));
         }
         Style::BassSwap => {
-            lanes.push(("in.volume", vec![(0.0, 0.0), ((2.0f64).min(l / 4.0), 1.0)]));
+            let up = (2.0f64).min(l / 4.0);
+            let mut v = fade_in(0.0, up, 0.8);
+            v.push((swap.max(up + 0.01), 1.0));
+            lanes.push(("in.volume", v));
             lanes.push(("in.eq_low", vec![(0.0, 0.0), (sw0, 0.0), (swap, 1.0)]));
             lanes.push(("in.eq_mid", vec![(0.0, 0.55), (swap, 1.0)]));
             lanes.push(("in.eq_high", vec![(0.0, 0.5), (swap, 1.0)]));
@@ -369,9 +393,9 @@ pub fn compile(
         }
         Style::FilterSweep => {
             lanes.push(("out.filter", vec![(0.0, 0.0), (l, 0.85)]));
-            lanes.push(("out.volume", vec![(l * 0.6, 1.0), (l, 0.0)]));
+            lanes.push(("out.volume", fade_out(l * 0.6, l)));
             lanes.push(("in.filter", vec![(0.0, -0.85), (l, 0.0)]));
-            lanes.push(("in.volume", vec![(0.0, 0.0), (l * 0.4, 1.0)]));
+            lanes.push(("in.volume", fade_in(0.0, l * 0.4, 1.0)));
             lanes.push(("in.eq_low", vec![(0.0, 0.0), (sw0, 0.0), (swap, 1.0)]));
             lanes.push(("out.eq_low", vec![(sw0, 1.0), (swap, 0.0)]));
         }
@@ -402,9 +426,13 @@ pub fn compile(
     let mut stem_lanes: Vec<(usize, usize, Lane)> = Vec::new();
     if carry {
         lanes.retain(|(n, _)| !matches!(*n, "out.eq_mid" | "out.eq_high" | "out.volume"));
-        lanes.push(("out.volume", vec![(l - 1.0, 1.0), (l, 0.0)]));
+        lanes.push(("out.volume", fade_out(l - 1.0, l)));
         let sl = |deck: usize, part: usize, pts: Vec<(f64, f32)>| (deck, part, Lane { deck, param: Param::Volume, points: pts.into_iter().map(|(b, v)| (b * 4.0, v)).collect() });
-        stem_lanes.push(sl(from_deck, 1, vec![(sw0, 1.0), (swap, 0.0)]));
+        // the outgoing music steps back on the swap and fades out under the new drop,
+        // instead of leaving a hole if the drop takes a moment to hit
+        let mut m = vec![(sw0, 1.0), (swap, 0.5)];
+        m.extend(fade_out(swap, (swap + 2.0).min(l)).into_iter().skip(1).map(|(b, v)| (b, v * 0.5)));
+        stem_lanes.push(sl(from_deck, 1, m));
         stem_lanes.push(sl(to_deck, 0, vec![(0.0, 0.0), (l - 1.0, 0.0), (l, 1.0)]));
     }
 
@@ -494,10 +522,39 @@ pub fn compile(
 /// bars before the swap when there is no tail).
 fn out_fade(swap: f64, l: f64) -> Vec<(f64, f32)> {
     if l - swap >= 1.0 {
-        vec![(swap, 1.0), (l, 0.0)]
+        fade_out(swap, l)
     } else {
-        vec![((l - 2.0).max(l * 0.75), 1.0), (l, 0.0)]
+        fade_out((l - 2.0).max(l * 0.75), l)
     }
+}
+
+/// Fader gain at `t` (0..1) through a fade: steady in decibels (the ear hears level in dB,
+/// so a straight line in gain hangs on and then falls off a cliff at the end), down to
+/// -30 dB, then the last stretch closes to silence.
+fn fade_gain(t: f64) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let db = 10f64.powf(-30.0 * t / 20.0);
+    (db * ((1.0 - t) / 0.15).min(1.0)) as f32
+}
+
+const FADE_STEPS: usize = 12;
+
+/// Fader points from 1 at bar `a` to 0 at bar `b`, shaped by [`fade_gain`].
+fn fade_out(a: f64, b: f64) -> Vec<(f64, f32)> {
+    let b = b.max(a + 0.01);
+    (0..=FADE_STEPS).map(|i| {
+        let t = i as f64 / FADE_STEPS as f64;
+        (a + (b - a) * t, fade_gain(t))
+    }).collect()
+}
+
+/// Fader points from 0 at bar `a` up to `top` at bar `b`, the mirror of [`fade_out`].
+fn fade_in(a: f64, b: f64, top: f32) -> Vec<(f64, f32)> {
+    let b = b.max(a + 0.01);
+    (0..=FADE_STEPS).map(|i| {
+        let t = i as f64 / FADE_STEPS as f64;
+        (a + (b - a) * t, top * fade_gain(1.0 - t))
+    }).collect()
 }
 
 // ---------------------------------------------------------------- fallback picker
@@ -653,6 +710,24 @@ mod tests {
     }
 
     #[test]
+    fn a_drop_lands_where_the_bass_arrives() {
+        let mut to = track(128, &[("intro", 0, 16), ("drop", 16, 48), ("outro", 48, 128)]);
+        assert_eq!(first_drop(&to), Some(16.0), "flat bass: the section start stands");
+        // a bar of silence before the drop really hits
+        to.bar_bass[..18].fill(0.3);
+        to.bar_bass[17] = 0.05;
+        to.bar_bass[18..48].fill(0.65);
+        assert_eq!(first_drop(&to), Some(18.0));
+        // a quiet first bar is still the drop if the bass is there
+        to.bar_bass[16] = 0.6;
+        assert_eq!(first_drop(&to), Some(16.0));
+        // a lighter start without a gap is still the drop
+        to.bar_bass[16] = 0.3;
+        to.bar_bass[17] = 0.3;
+        assert_eq!(first_drop(&to), Some(16.0));
+    }
+
+    #[test]
     fn the_drops_meet_and_the_outgoing_rings_out() {
         let from = track(128, &[("intro", 0, 16), ("drop", 16, 48), ("breakdown", 48, 64), ("drop", 64, 96), ("outro", 96, 128)]);
         // a 32-bar intro: the incoming build plays under the outgoing's second drop, its own
@@ -664,7 +739,11 @@ mod tests {
         let low_in = c.lanes.iter().find(|l| l.deck == 1 && l.param == Param::EqLow).unwrap();
         assert_eq!(low_in.points.last().unwrap(), &(48.0, 1.0), "incoming lows in on the drop's downbeat (beat 48 of the mix)");
         let vol_out = c.lanes.iter().find(|l| l.deck == 0 && l.param == Param::Volume).unwrap();
-        assert_eq!(vol_out.points, vec![(48.0, 1.0), (64.0, 0.0)], "outgoing stays up until the drops meet, then fades over the tail");
+        let (first, last) = (vol_out.points[0], *vol_out.points.last().unwrap());
+        assert_eq!((first, last), ((48.0, 1.0), (64.0, 0.0)), "outgoing stays up until the drops meet, then fades over the tail");
+        assert!(vol_out.points.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 <= w[0].1), "a steady fade down");
+        let mid = vol_out.points[vol_out.points.len() / 2];
+        assert!((mid.0 - 56.0).abs() < 1e-9 && (20.0 * mid.1.log10() + 15.0).abs() < 0.5, "even in dB: -15 dB halfway, not -6");
         assert_eq!(c.fx.iter().map(|e| (e.beat, e.deck, e.on)).collect::<Vec<_>>(), vec![(56.0, 0, true), (64.0, 0, false)], "echo out over the last 2 bars");
         // a short intro: a shorter build, still onto the drop
         let to = track(128, &[("intro", 0, 8), ("drop", 8, 64), ("outro", 64, 128)]);

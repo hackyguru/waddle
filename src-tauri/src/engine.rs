@@ -363,10 +363,10 @@ impl Biquad {
         let (s, c) = w0.sin_cos();
         let alpha = s / (2.0 * q);
         let a0 = 1.0 + alpha;
-        let (b0, b1, b2) = if kind == 0 {
-            ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0)
-        } else {
-            ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0)
+        let (b0, b1, b2) = match kind {
+            0 => ((1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0),
+            1 => ((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0),
+            _ => (1.0 - alpha, -2.0 * c, 1.0 + alpha), // allpass
         };
         self.b0 = (b0 / a0) as f32;
         self.b1 = (b1 / a0) as f32;
@@ -380,6 +380,52 @@ impl Biquad {
         self.z1[ch] = self.b1 * x - self.a1 * y + self.z2[ch];
         self.z2[ch] = self.b2 * x - self.a2 * y;
         y
+    }
+}
+
+/// 3-band DJ EQ as a Linkwitz-Riley (24 dB/oct) crossover: the bands sum back to a flat
+/// magnitude, and a kill is a real kill (a subtractive split leaks the bass it should cut).
+#[derive(Clone, Copy, Default)]
+struct Eq3 {
+    lo: [Biquad; 2],
+    rest: [Biquad; 2],
+    mid: [Biquad; 2],
+    hi: [Biquad; 2],
+    /// the low band through the mid/high crossover's allpass, so all bands stay in phase
+    lo_ap: Biquad,
+}
+
+impl Eq3 {
+    const LO_HZ: f64 = 200.0;
+    const HI_HZ: f64 = 2500.0;
+    fn set(&mut self, sr: f64) {
+        let q = std::f64::consts::FRAC_1_SQRT_2;
+        for b in &mut self.lo {
+            b.set(0, Self::LO_HZ, q, sr);
+        }
+        for b in &mut self.rest {
+            b.set(1, Self::LO_HZ, q, sr);
+        }
+        for b in &mut self.mid {
+            b.set(0, Self::HI_HZ, q, sr);
+        }
+        for b in &mut self.hi {
+            b.set(1, Self::HI_HZ, q, sr);
+        }
+        self.lo_ap.set(2, Self::HI_HZ, q, sr);
+    }
+    #[inline]
+    fn run(&mut self, ch: usize, x: f32) -> (f32, f32, f32) {
+        let cascade = |b: &mut [Biquad; 2], x: f32| {
+            let y = b[0].run(ch, x);
+            b[1].run(ch, y)
+        };
+        let lo = cascade(&mut self.lo, x);
+        let lo = self.lo_ap.run(ch, lo);
+        let rest = cascade(&mut self.rest, x);
+        let mid = cascade(&mut self.mid, rest);
+        let hi = cascade(&mut self.hi, rest);
+        (lo, mid, hi)
     }
 }
 
@@ -471,8 +517,7 @@ struct Deck {
     rate: f64,
     params: [f32; 7],
     smoothed: [f32; 7],
-    eq_lo: Biquad,
-    eq_hi: Biquad,
+    eq: Eq3,
     filt: Biquad,
     filt_value: f32,
     delay: Vec<f32>,
@@ -551,8 +596,7 @@ impl Deck {
             rate: 1.0,
             params: Param::ALL.map(|p| p.default_value()),
             smoothed: Param::ALL.map(|p| p.default_value()),
-            eq_lo: Biquad::default(),
-            eq_hi: Biquad::default(),
+            eq: Eq3::default(),
             filt: Biquad::default(),
             filt_value: 0.0,
             delay: vec![0.0; (sr as usize) * 2 * 3],
@@ -574,8 +618,7 @@ impl Deck {
             fx: crate::fx::Fx::new(sr),
             fx_at: None,
         };
-        d.eq_lo.set(0, 220.0, 0.707, sr);
-        d.eq_hi.set(1, 2500.0, 0.707, sr);
+        d.eq.set(sr);
         d
     }
 
@@ -584,8 +627,7 @@ impl Deck {
     }
 
     fn set_sample_rate(&mut self, sr: f64) {
-        self.eq_lo.set(0, 220.0, 0.707, sr);
-        self.eq_hi.set(1, 2500.0, 0.707, sr);
+        self.eq.set(sr);
         self.filt_value = f32::NAN; // force filter recompute
         self.delay = vec![0.0; (sr as usize) * 2 * 3];
         self.delay_pos = 0;
@@ -897,9 +939,7 @@ impl Deck {
             }
             let mut ch = [l, r];
             for (c, x) in ch.iter_mut().enumerate() {
-                let lo = self.eq_lo.run(c, *x);
-                let hi = self.eq_hi.run(c, *x);
-                let mid = *x - lo - hi;
+                let (lo, mid, hi) = self.eq.run(c, *x);
                 let mut y = lo * gl + mid * gm + hi * gh;
                 if filt_on {
                     y = self.filt.run(c, y);
@@ -2245,6 +2285,31 @@ mod tests {
     }
 
     #[test]
+    fn eq3_sums_flat_and_kills_deep() {
+        let sr = 48000.0;
+        let tone = |hz: f64, g: (f32, f32, f32)| -> f32 {
+            let mut eq = Eq3::default();
+            eq.set(sr);
+            let (mut ei, mut eo) = (0.0f64, 0.0f64);
+            for n in 0..(sr as usize) {
+                let x = (2.0 * std::f64::consts::PI * hz * n as f64 / sr).sin() as f32;
+                let (l, m, h) = eq.run(0, x);
+                if n > sr as usize / 2 {
+                    ei += (x * x) as f64;
+                    eo += ((l * g.0 + m * g.1 + h * g.2) as f64).powi(2);
+                }
+            }
+            (10.0 * (eo / ei).log10()) as f32
+        };
+        for hz in [40.0, 100.0, 200.0, 800.0, 2500.0, 8000.0] {
+            assert!(tone(hz, (1.0, 1.0, 1.0)).abs() < 0.1, "flat at {hz} Hz");
+        }
+        assert!(tone(60.0, (0.0, 1.0, 1.0)) < -35.0, "low kill at 60 Hz");
+        assert!(tone(100.0, (0.0, 1.0, 1.0)) < -22.0, "low kill at 100 Hz");
+        assert!(tone(10000.0, (1.0, 1.0, 0.0)) < -30.0, "high kill at 10 kHz");
+    }
+
+    #[test]
     fn the_outgoing_vocal_rides_over_the_new_drop() {
         let (tx, rx) = bounded(64);
         let (gtx, _grx) = bounded(64);
@@ -2276,7 +2341,8 @@ mod tests {
                     before = true;
                 }
                 if eb > 26.0 && eb < 27.5 {
-                    assert_eq!((o, i[0]), ([1.0, 0.0], 0.0), "after the swap: just the outgoing vocal over the new drop");
+                    assert!(o[0] == 1.0 && i[0] == 0.0, "after the swap: the outgoing vocal over the new drop");
+                    assert!(o[1] > 0.0 && o[1] < 0.5, "the outgoing music fading out under it, {}", o[1]);
                     assert!(e.decks[0].params[Param::Volume as usize] > 0.99);
                     carried = true;
                 }
