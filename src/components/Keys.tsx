@@ -31,7 +31,7 @@ export const SHORTCUTS: [string, [string, string][]][] = [
       ["Q", "Add it to the AI Queue"],
       ["⌫", "Remove it from the list"],
       ["1–5", "Rate it (0 clears)"],
-      ["⌘F", "Search the library"],
+      ["⌘F  /", "Search the library"],
       ["H", "Hide / show the library"],
     ],
   ],
@@ -76,8 +76,9 @@ export function useDeckKeys() {
     const down = (e: KeyboardEvent) => {
       // with ⌘ / Ctrl held macOS never sends the letter's keyup: let go of any held cue now
       if (e.key === "Meta" || e.key === "Control") releaseAll();
-      // ⌘F: the library search
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !overlayOpen() && !useKeysHelp.getState().open) {
+      // ⌘F (or / when not typing): the library search
+      const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
+      if ((slash || ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF")) && !overlayOpen() && !useKeysHelp.getState().open) {
         e.preventDefault();
         useLayout.setState({ lib: true });
         const st = useStore.getState();
