@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
+import { tracklist } from "../lib/tracklist";
 import { ActBtn, Icon, Popover } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
@@ -14,22 +15,6 @@ const SIDE_ICONS = { collection: "folder", queue: "sparkles", history: "check", 
 type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "duration" | "rating";
 
 const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
-
-/** The played songs as text: "00:00 Artist – Title" from the set's start (chapter-style),
- *  or a numbered list when there are no start times or the list is filtered. */
-function tracklist(rows: Track[], at: number[] | undefined, filtered: unknown): string {
-  const name = (t: Track) => `${t.artist ? `${t.artist} – ` : ""}${t.title}`;
-  if (!at || at.length !== rows.length || filtered) return rows.map((t, i) => `${i + 1}. ${name(t)}`).join("\n");
-  const t0 = at[0];
-  const stamp = (s: number) => {
-    const x = Math.max(0, Math.round(s - t0));
-    const h = Math.floor(x / 3600);
-    const m = Math.floor((x % 3600) / 60);
-    const ss = String(x % 60).padStart(2, "0");
-    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
-  };
-  return rows.map((t, i) => `${stamp(at[i])} ${name(t)}`).join("\n");
-}
 
 /** The set's energy arc: what's been played, what's on, what's queued — one dot per song. */
 function SetFlow() {

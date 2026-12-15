@@ -8,6 +8,7 @@ import { quickTransition } from "./Mixer";
 import { useSamplerOpen } from "./Sampler";
 import { useKeysHelp } from "./Keys";
 import { Icon, IconName } from "./ui";
+import { tracklist } from "../lib/tracklist";
 
 /** `deck`: opened from an empty deck, so songs go there. */
 export const usePalette = create<{ open: boolean; deck?: number }>(() => ({ open: false }));
@@ -54,6 +55,18 @@ const ACTIONS: Action[] = [
   { id: "v-queue", label: "AI Queue", icon: "playlist", run: () => (st().setView("queue"), useLayout.setState({ lib: true })) },
   { id: "v-hist", label: "Played", icon: "playlist", run: () => (st().setView("history"), useLayout.setState({ lib: true })) },
   { id: "v-aud", label: "Audius", icon: "headphones", run: () => (st().setView("audius"), useLayout.setState({ lib: true })) },
+  {
+    id: "copy-set",
+    label: "Copy the set's tracklist",
+    icon: "copy",
+    when: () => !!st().ui?.history.length,
+    run: () => {
+      const { ui, byId } = st();
+      const rows = (ui?.history ?? []).map((id) => byId.get(id)).filter((t): t is Track => !!t);
+      const at = ui?.history_at?.length === ui?.history.length ? ui?.history_at : undefined;
+      return navigator.clipboard.writeText(tracklist(rows, at, false)).then(() => toast(`Copied ${rows.length} songs`));
+    },
+  },
   { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
 ];
