@@ -17,6 +17,8 @@ export const SHORTCUTS: [string, string][] = [
   ["S", "Sync deck 1"],
   ["L", "Sync deck 2"],
   ["T", "Quick transition"],
+  ["↑ ↓", "Move through the library"],
+  ["⏎", "Load the selected song"],
   ["H", "Hide / show the library"],
   ["⌘K", "Search songs and actions"],
   ["⌘,", "Preferences"],
@@ -24,7 +26,7 @@ export const SHORTCUTS: [string, string][] = [
 ];
 
 /** Text entry has the keyboard; sliders, checkboxes and buttons don't. */
-const typing = (el: EventTarget | null) => {
+export const typing = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
   if (!e) return false;
   if (e.isContentEditable || e.tagName === "TEXTAREA" || e.tagName === "SELECT") return true;
@@ -32,7 +34,7 @@ const typing = (el: EventTarget | null) => {
 };
 const loaded = (n: number) => !!useStore.getState().ui?.engine.decks[n].track_id;
 /** Something else owns the keyboard: a dialog, menu, palette or the lyrics panel. */
-const overlayOpen = () => usePalette.getState().open || !!document.querySelector(".modal-bg, .stem-menu, .lyrics-panel, .pal-bg");
+export const overlayOpen = () => usePalette.getState().open || !!document.querySelector(".modal-bg, .stem-menu, .lyrics-panel, .pal-bg");
 
 // physical keys, so the home-row layout works on any keyboard language
 const DECK_KEYS: Record<string, [number, "play" | "cue" | "sync"]> = {

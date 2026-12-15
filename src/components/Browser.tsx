@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
+import { overlayOpen, typing } from "./Keys";
 import { ActBtn, Icon, Popover } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
@@ -437,6 +438,35 @@ export function Browser() {
     if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
+
+  // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+      const body = bodyRef.current;
+      if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
+      const inSearch = (e.target as HTMLElement | null)?.classList?.contains("search");
+      if (typing(e.target) && !inSearch) return;
+      if ((e.target as HTMLElement | null)?.tagName === "BUTTON" && e.key === "Enter") return;
+      const cur = selected != null ? rows.findIndex((r) => r.id === selected) : -1;
+      if (e.key === "Enter") {
+        if (cur < 0) return;
+        e.preventDefault();
+        load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, rows[cur]).catch(() => {});
+        return;
+      }
+      e.preventDefault();
+      const next = Math.max(0, Math.min(rows.length - 1, cur < 0 ? 0 : cur + (e.key === "ArrowDown" ? 1 : -1)));
+      setSelected(rows[next].id);
+      setMulti([]);
+      const top = next * ROW_H;
+      if (top < body.scrollTop) body.scrollTop = top;
+      else if (top + ROW_H > body.scrollTop + body.clientHeight) body.scrollTop = top + ROW_H - body.clientHeight;
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const removeFromQueue = (idx: number) => {
     const q = [...(queue ?? [])];
