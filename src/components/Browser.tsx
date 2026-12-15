@@ -755,17 +755,22 @@ export function Browser() {
     }
   };
   const smoothQueue = async () => {
-    const prev = [...(useStore.getState().ui?.queue ?? [])];
-    const from = ref ? byId.get(ref.id) : undefined;
+    const isQ = view === "queue";
+    const plId = pl?.id;
+    const live = () => (isQ ? (useStore.getState().ui?.queue ?? []) : (usePlaylists.getState().list.find((x) => x.id === plId)?.tracks ?? []));
+    const set = (l: number[]) => (isQ ? api.queueSet(l) : plId != null ? api.playlistUpdate(plId, { tracks: l }) : Promise.resolve());
+    const prev = [...live()];
+    // the queue follows the song on air; a playlist keeps its first song
+    const from = isQ ? (ref ? byId.get(ref.id) : undefined) : undefined;
     const next = smoothOrder(prev, (id) => byId.get(id), from);
     if (next.every((id, i) => id === prev[i])) return toast("Already in a smooth order");
-    await api.queueSet(next);
-    toast("Queue smoothed", {
+    await set(next);
+    toast(isQ ? "Queue smoothed" : "Playlist smoothed", {
       label: "Undo",
       run: () => {
-        const live = useStore.getState().ui?.queue ?? [];
-        if (live.length === next.length && live.every((id, i) => id === next[i])) api.queueSet(prev).catch((e) => toast(String(e)));
-        else toast("The queue has changed since");
+        const l = live();
+        if (l.length === next.length && l.every((id, i) => id === next[i])) set(prev).catch((e) => toast(String(e)));
+        else toast("It has changed since");
       },
     }, 6000);
   };
@@ -889,8 +894,12 @@ export function Browser() {
             }}
           />
         )}
-        {view === "queue" && rows.length > 2 && (
-          <ActBtn className="chip" title="Reorder so each song mixes easily into the next (tempo and key), starting from the song on air" onRun={smoothQueue}>
+        {(view === "queue" || manualPl) && rows.length > 2 && (
+          <ActBtn
+            className="chip"
+            title={`Reorder so each song mixes easily into the next (tempo and key)${view === "queue" ? ", starting from the song on air" : ""}`}
+            onRun={smoothQueue}
+          >
             <Icon name="waves" size={12} />
             <span className="chip-lbl">Smooth</span>
           </ActBtn>
