@@ -595,6 +595,13 @@ export function Browser() {
         selected == null ? -1 : rows[selRow.current]?.id === selected ? selRow.current : rows.findIndex((r) => r.id === selected);
       // 1–5 rate the selected song, 0 clears it
       const digit = /^Digit([0-5])$/.exec(e.code);
+      // ⇧1 / ⇧2: onto that deck
+      if (digit && e.shiftKey && (digit[1] === "1" || digit[1] === "2")) {
+        if (e.repeat || inSearch || cur < 0) return;
+        e.preventDefault();
+        load(Number(digit[1]) - 1, rows[cur]).catch(() => {});
+        return;
+      }
       if (digit) {
         if (e.shiftKey || e.repeat || inSearch || cur < 0) return;
         e.preventDefault();
