@@ -6286,3 +6286,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .feed .ev.now .ev-text::before { content: none; }
 .time-row .time { cursor: pointer; user-select: none; }
 .chip.danger { background: rgba(248, 113, 113, 0.16) !important; color: #fca5a5 !important; }
+/* up next: BPM and key against the song on the deck */
+.dq-mix { display: inline-flex; gap: 6px; flex: none; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--dim2); }
+.dq-mix .fit:last-child:not(:first-child) { color: var(--key); font-weight: 600; }
+.dq-mix .nofit { color: var(--dim); opacity: 0.6; }

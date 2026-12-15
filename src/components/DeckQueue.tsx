@@ -1,4 +1,4 @@
-import { api, DeckQueueItem, fmtTime, toast, useArtwork, useStore } from "../lib/api";
+import { api, bpmClose, camelotCompatible, DeckQueueItem, fmtTime, toast, useArtwork, useStore } from "../lib/api";
 import { beginDrag, useDrag, useDropOver } from "../lib/drag";
 import { ActBtn, Icon } from "./ui";
 
@@ -23,6 +23,13 @@ function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
   const t = useStore((s) => s.byId.get(it.track_id));
   const over = useDropOver(`queue:${deck}:${i}`);
   const art = useArtwork(it.track_id);
+  // does it mix with the song it follows? (the one on this deck now)
+  const cur = useStore((s) => {
+    const id = s.ui?.engine.decks[deck].track_id;
+    return id != null ? s.byId.get(id) : undefined;
+  });
+  const bpmFit = t?.bpm && cur?.bpm ? (bpmClose(t.bpm, cur.bpm) ? "fit" : "nofit") : "";
+  const keyFit = t?.camelot && cur?.camelot ? (camelotCompatible(cur.camelot, t.camelot) ? "fit" : "nofit") : "";
   return (
     <div
       className={`dq-row ${over ? "drop-before" : ""}`}
@@ -32,6 +39,12 @@ function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
     >
       {art ? <img className="dq-art" src={art} alt="" draggable={false} /> : <span className="dq-n">{i + 1}</span>}
       <span className="dq-title">{t?.title ?? `#${it.track_id}`}</span>
+      {t?.bpm ? (
+        <span className="dq-mix">
+          <span className={bpmFit}>{t.bpm.toFixed(0)}</span>
+          {t.camelot && <span className={keyFit}>{t.camelot}</span>}
+        </span>
+      ) : null}
       <span className={`dq-seg ${it.start_bar != null ? "on" : ""}`}>{segText(it)}</span>
       <ActBtn className="qbtn play" title="Play this now — it blends in on the beat" onRun={() => playNow(deck, it.uid, i)}>
         <Icon name="play" size={11} />
