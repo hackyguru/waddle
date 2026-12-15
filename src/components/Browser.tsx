@@ -394,6 +394,15 @@ export function Browser() {
           )}
           {rows.length} tracks
         </div>
+        {view === "history" && rows.length > 0 && (
+          <ActBtn
+            className="chip"
+            title="Copy the set's tracklist"
+            onRun={() => navigator.clipboard.writeText(rows.map((t, i) => `${i + 1}. ${t.artist ? `${t.artist} – ` : ""}${t.title}`).join("\n"))}
+          >
+            <Icon name="copy" size={12} /> Copy
+          </ActBtn>
+        )}
       </div>
       <div className="table">
         <div className="tr thead">

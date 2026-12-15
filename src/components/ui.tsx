@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   Search,
+  Copy,
   AudioLines,
   ArrowRight,
   ArrowUp,
@@ -53,6 +54,7 @@ import {
 /** The app's icons — all one set (Lucide line icons), so every control looks alike. */
 const ICONS = {
   search: Search,
+  copy: Copy,
   loop: Repeat,
   eject: Eject,
   mic: Mic,

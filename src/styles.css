@@ -5706,3 +5706,6 @@ kbd {
 .phrase-cells i.cur.b3::after { height: 100%; }
 .deck-0 { --dc: var(--a); }
 .deck-1 { --dc: var(--b); }
+.chip { display: inline-flex; align-items: center; gap: 5px; }
+.top-right { align-items: center; }
+.top-right .clock { line-height: 1; }
