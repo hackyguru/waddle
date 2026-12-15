@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
@@ -90,6 +90,41 @@ function SetFlow() {
 }
 
 /** One search word: text anywhere, or "170-175" (BPM range), "174" (about that BPM), "4*" (rated 4+). */
+/** The plain words of a search (not ranges, ~keys or ratings), to highlight. */
+function plainWords(search: string): string[] {
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*)$/.test(w));
+}
+
+/** Text with the searched words marked. */
+function Hl({ text, words }: { text: string; words: string[] }) {
+  if (!words.length || !text) return <>{text}</>;
+  const lower = text.toLowerCase();
+  const marks: [number, number][] = [];
+  for (const w of words) {
+    let i = lower.indexOf(w);
+    while (i >= 0) {
+      marks.push([i, i + w.length]);
+      i = lower.indexOf(w, i + w.length);
+    }
+  }
+  if (!marks.length) return <>{text}</>;
+  marks.sort((a, b) => a[0] - b[0]);
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [a, b] of marks) {
+    if (b <= at) continue;
+    const s = Math.max(a, at);
+    if (s > at) out.push(text.slice(at, s));
+    out.push(<mark key={s}>{text.slice(s, b)}</mark>);
+    at = b;
+  }
+  out.push(text.slice(at));
+  return <>{out}</>;
+}
+
 function wordMatches(w: string, t: Track, hay: string): boolean {
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
   if (range && t.bpm) {
@@ -514,6 +549,7 @@ export function Browser() {
     if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
+  const hlWords = useMemo(() => plainWords(search), [search]);
   // a song that failed analysis: why (shown in its menu)
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
@@ -875,7 +911,7 @@ export function Browser() {
                   </div>
                   <div className="td grow title-cell">
                     <span className="t-title" title={[t.title, t.artist, t.album].filter(Boolean).join("\n")}>
-                      {t.title}
+                      <Hl text={t.title} words={hlWords} />
                     </span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
                     {stemPart(t) && (
@@ -885,7 +921,9 @@ export function Browser() {
                     )}
                     {stemPart(t) && t.status !== "ok" && t.status !== "error" && <span className="stem-wait">separating…</span>}
                   </div>
-                  <div className="td grow dim2 artist">{t.artist}</div>
+                  <div className="td grow dim2 artist">
+                    <Hl text={t.artist} words={hlWords} />
+                  </div>
                   <div className="td genre dim2">{t.genre}</div>
                   <div className={`td num bpm-cell bpm-col ${bpmFit}`} title={t.status === "error" ? "Couldn't analyze — right-click to see why" : undefined}>{t.status === "ok" ? t.bpm?.toFixed(1) : t.status === "error" ? "err" : "…"}</div>
                   <div className={`td num key-cell key-col ${keyFit}`}>{t.camelot ?? ""}</div>

@@ -6483,3 +6483,5 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stem-menu .sm-problem span { overflow-wrap: anywhere; }
 /* SYNC lights up while both decks run at the same tempo */
 .btn.sync.matched { background: color-mix(in srgb, var(--deck-c, var(--accent)) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--deck-c, var(--accent)) 55%, transparent); color: var(--text); }
+/* the searched words, marked in titles and artists */
+.tbody mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
