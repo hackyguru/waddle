@@ -601,6 +601,11 @@ export function Browser() {
                     }
                   }}
                   onDoubleClick={() => load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, t).catch(() => {})}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setSelected(t.id);
+                    setMenu({ t, idx: src, x: e.clientX + 260, y: e.clientY });
+                  }}
                   data-track-row={t.id}
                   data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
                   onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx: src } : undefined })}
