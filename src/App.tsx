@@ -115,8 +115,13 @@ function RecButton() {
   useEffect(() => {
     if (!menu) return;
     const close = (e: PointerEvent) => !(e.target as Element).closest?.(".rec-wrap") && setMenu(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
     window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", esc);
+    };
   }, [menu]);
   const saved = (what: string, len: string) => (p: string) => toast(`${what} saved (${len})`, { label: "Show in Finder", run: () => api.revealFile(p) }, 8000);
   const run = (p: Promise<unknown>) => {
@@ -439,7 +444,7 @@ export default function App() {
         useStore.getState().setShowPrefs(true);
       }
       // Escape closes the top-most dialog (menus, the palette and the lyrics panel close themselves)
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".stem-menu, .pal-bg, .lyrics-panel, .seg-wave")) {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".stem-menu, .rec-menu, .pal-bg, .lyrics-panel, .seg-wave")) {
         const st = useStore.getState();
         if (st.showPrefs) st.setShowPrefs(false);
         else if (st.showConnect) st.setShowConnect(false);
