@@ -348,6 +348,12 @@ export function Browser() {
   // when each played song started (unix secs), aligned with history — only if the lengths agree
   const atKey = useStore((s) => (s.ui?.history_at?.length === s.ui?.history.length ? (s.ui?.history_at ?? []).join(",") : ""));
   const historyAt = useMemo(() => (atKey ? atKey.split(",").map(Number) : null), [atKey]);
+  // song id → when it last started (for the ✓ on played songs)
+  const playedAt = useMemo(() => {
+    const m = new Map<number, number>();
+    if (historyAt) history.forEach((id, i) => m.set(id, historyAt[i]));
+    return m;
+  }, [history, historyAt]);
   const playA = useStore((s) => s.ui?.engine.decks[0].track_id ?? null);
   const playB = useStore((s) => s.ui?.engine.decks[1].track_id ?? null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
@@ -736,7 +742,16 @@ export function Browser() {
                   data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
                   onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx: src } : undefined })}
                 >
-                  <div className={`td idx ${startedAt ? "at" : ""}`} title={startedAt ? `Started ${startedAt.toLocaleTimeString()}` : undefined}>
+                  <div
+                    className={`td idx ${startedAt ? "at" : ""}`}
+                    title={
+                      startedAt
+                        ? `Started ${startedAt.toLocaleTimeString()}`
+                        : wasPlayed && playedAt.has(t.id)
+                          ? `Played at ${new Date(playedAt.get(t.id)! * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                          : undefined
+                    }
+                  >
                     {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
                   </div>
                   <div className="td grow title-cell">
