@@ -522,6 +522,17 @@ fn set_rating(core: CoreState, track_id: i64, stars: u8) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn set_track_info(core: CoreState, track_id: i64, title: String, artist: String, genre: String) -> Result<(), String> {
+    if title.trim().is_empty() {
+        return Err("A song needs a title".into());
+    }
+    core.lib.set_info(track_id, &title, &artist, &genre).map_err(err)?;
+    let _ = core.app.emit("library://changed", ());
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
 /// Rate many songs at once (one refresh for all of them).
 #[tauri::command]
 fn set_ratings(core: CoreState, track_ids: Vec<i64>, stars: u8) -> Result<(), String> {
@@ -1019,6 +1030,7 @@ pub fn run() {
             playlist_delete,
             set_rating,
             set_ratings,
+            set_track_info,
             hot_cue_meta,
             memory_cue,
             reveal_file,

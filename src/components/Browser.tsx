@@ -7,6 +7,7 @@ import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
 import { TapTempo } from "./TapTempo";
+import { SongInfo } from "./SongInfo";
 import { api, bpmClose, camelotCompatible, hardMix, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
@@ -589,6 +590,7 @@ export function Browser() {
   const headFor = useRef<number[] | null>(null);
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
   const [tapFor, setTapFor] = useState<{ t: Track; x: number; y: number } | null>(null);
+  const [infoFor, setInfoFor] = useState<{ t: Track; x: number; y: number } | null>(null);
   const hlWords = useMemo(() => plainWords(search), [search]);
   // a song that failed analysis: why (shown in its menu)
   const [problem, setProblem] = useState<string | null>(null);
@@ -1124,6 +1126,7 @@ export function Browser() {
           })}
         </Popover>
       )}
+      {infoFor && <SongInfo t={infoFor.t} x={infoFor.x} y={infoFor.y} onClose={() => setInfoFor(null)} />}
       {tapFor && <TapTempo t={tapFor.t} x={tapFor.x} y={tapFor.y} onClose={() => setTapFor(null)} />}
       {menu && (
         <Popover x={menu.x} y={menu.y} width={260} onClose={() => setMenu(null)}>
@@ -1239,6 +1242,12 @@ export function Browser() {
                   </button>
                 )}
                 <div className="sm-sep" />
+                {!isAudius(t) && (
+                  <button onClick={run(() => setInfoFor({ t, x: menu.x, y: menu.y }))}>
+                    <Icon name="pencil" />
+                    Edit info…
+                  </button>
+                )}
                 <button onClick={run(() => setTapFor({ t, x: menu.x, y: menu.y }))}>
                   <Icon name="clock" />
                   Set the tempo…<small>Tap along or type it</small>

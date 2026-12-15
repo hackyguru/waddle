@@ -349,6 +349,15 @@ impl Library {
 
     // ------------------------------------------------------------ ratings & playlists
 
+    /// Fix a song's title / artist / genre by hand (the file itself isn't touched).
+    pub fn set_info(&self, id: i64, title: &str, artist: &str, genre: &str) -> Result<()> {
+        self.conn.lock().execute(
+            "UPDATE tracks SET title=?1, artist=?2, genre=?3 WHERE id=?4",
+            params![title.trim(), artist.trim(), genre.trim(), id],
+        )?;
+        Ok(())
+    }
+
     pub fn set_rating(&self, id: i64, stars: u8) -> Result<()> {
         self.conn.lock().execute("UPDATE tracks SET rating=?1 WHERE id=?2", params![stars.min(5) as i64, id])?;
         Ok(())

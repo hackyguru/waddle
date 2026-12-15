@@ -381,6 +381,7 @@ export const api = {
   skip: () => invoke<string>("skip"),
   aiBrief: (brief: string) => invoke<void>("ai_brief", { brief }),
   aiStop: () => invoke<void>("ai_stop"),
+  setTrackInfo: (trackId: number, title: string, artist: string, genre: string) => invoke<void>("set_track_info", { trackId, title, artist, genre }),
   setRatings: (trackIds: number[], stars: number) => invoke<void>("set_ratings", { trackIds, stars }),
   setTrackBpm: (trackId: number, bpm: number) => invoke<void>("set_track_bpm", { trackId, bpm }),
   connectionInfo: () => invoke<{ mcp_url: string; claude_path: string | null; command: string }>("connection_info"),
