@@ -6488,3 +6488,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .pal mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 @media (max-height: 860px) { .set-flow { height: 34px; margin-bottom: 2px; } }
 .audius .tbody mark, .browser.audius mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.empty-actions { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }

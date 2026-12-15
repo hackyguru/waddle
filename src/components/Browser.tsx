@@ -824,6 +824,17 @@ export function Browser() {
                 <>
                   <div className="empty-title">Your crate is empty</div>
                   <div>Drop music here to import</div>
+                  <div className="empty-actions">
+                    <button className="chip" onClick={() => importFolderDialog()}>
+                      <Icon name="folderAdd" size={12} /> Add a folder
+                    </button>
+                    <button className="chip" onClick={() => importFilesDialog()}>
+                      <Icon name="fileAdd" size={12} /> Import files
+                    </button>
+                    <button className="chip" onClick={() => useStore.getState().setView("audius")}>
+                      <Icon name="headphones" size={12} /> Browse Audius
+                    </button>
+                  </div>
                 </>
               ) : search || match.bpm || match.key || (hidePlayed && view !== "history" && played.size > 0) ? (
                 <>
