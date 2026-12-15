@@ -228,6 +228,10 @@ export type Track = {
   energy: number | null;
   status: string;
   rating?: number;
+  /** times it started playing in a set, ever */
+  plays?: number;
+  /** unix seconds */
+  last_played?: number | null;
 };
 
 export type SmartRules = {

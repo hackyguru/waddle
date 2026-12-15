@@ -55,6 +55,10 @@ pub struct Track {
     pub status: String,
     /// 0–5 stars.
     pub rating: u8,
+    /// How many times it has started playing in a set, ever.
+    pub plays: u32,
+    /// When it last did (unix seconds).
+    pub last_played: Option<i64>,
 }
 
 /// A playlist: a hand-made list, or "intelligent" (its rules pick the tracks).
@@ -127,7 +131,7 @@ pub struct Library {
     active_workers: AtomicUsize,
 }
 
-const TRACK_COLS: &str = "id, path, title, artist, album, genre, comment, duration, bpm, key, camelot, energy, status, rating";
+const TRACK_COLS: &str = "id, path, title, artist, album, genre, comment, duration, bpm, key, camelot, energy, status, rating, plays, last_played";
 
 fn row_to_track(r: &rusqlite::Row) -> rusqlite::Result<Track> {
     Ok(Track {
@@ -145,6 +149,8 @@ fn row_to_track(r: &rusqlite::Row) -> rusqlite::Result<Track> {
         energy: r.get(11)?,
         status: r.get(12)?,
         rating: r.get::<_, Option<i64>>(13)?.unwrap_or(0).clamp(0, 5) as u8,
+        plays: r.get::<_, Option<i64>>(14)?.unwrap_or(0).max(0) as u32,
+        last_played: r.get(15)?,
     })
 }
 
@@ -187,6 +193,9 @@ impl Library {
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN cues TEXT", []);
         // v0.18: ratings and playlists
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN rating INTEGER NOT NULL DEFAULT 0", []);
+        // play counts
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN plays INTEGER NOT NULL DEFAULT 0", []);
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN last_played INTEGER", []);
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, smart TEXT, pos INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS playlist_tracks (playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, pos INTEGER NOT NULL);
@@ -355,6 +364,13 @@ impl Library {
             "UPDATE tracks SET title=?1, artist=?2, genre=?3 WHERE id=?4",
             params![title.trim(), artist.trim(), genre.trim(), id],
         )?;
+        Ok(())
+    }
+
+    /// A song started playing in a set.
+    pub fn mark_played(&self, id: i64) -> Result<()> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        self.conn.lock().execute("UPDATE tracks SET plays=plays+1, last_played=?1 WHERE id=?2", params![now, id])?;
         Ok(())
     }
 

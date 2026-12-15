@@ -231,6 +231,7 @@ impl DjState {
     /// A song started playing: into the history, with the time it began.
     pub fn played(&mut self, id: i64) {
         self.history.push(id);
+        self.unrecorded.push(id);
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         self.history_at.push(now);
     }
@@ -244,6 +245,8 @@ pub struct DjState {
     pub history: Vec<i64>,
     /// when each history entry started (unix seconds), for timestamped tracklists
     pub history_at: Vec<f64>,
+    /// plays not yet counted in the library (the UI-state thread writes them)
+    pub unrecorded: Vec<i64>,
     pub plans: HashMap<(i64, i64), (TransitionPlan, u64)>,
     pub plan_rev: u64,
     pub armed: Option<ArmedInfo>,

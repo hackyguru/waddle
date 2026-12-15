@@ -105,6 +105,13 @@ function plainWords(search: string): string[] {
     .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*|(is|key):\w+)$/.test(w));
 }
 
+/** "Played 3 times · last on Dec 12" (nothing for a song never played in a set). */
+function playedLine(t: Track): string {
+  if (!t.plays) return "";
+  const when = t.last_played ? ` · last on ${new Date(t.last_played * 1000).toLocaleDateString([], { month: "short", day: "numeric" })}` : "";
+  return `Played ${t.plays === 1 ? "once" : `${t.plays} times`}${when}`;
+}
+
 /** Same song twice in the library: same title and artist, whatever the file. */
 const songKey = (t: Track) => `${t.title.trim().toLowerCase()}\u0000${t.artist.trim().toLowerCase()}`;
 
@@ -114,6 +121,7 @@ function wordMatches(w: string, t: Track, hay: string, dupes: Set<string>): bool
   if (w === "is:dupe") return dupes.has(songKey(t));
   if (w === "is:unrated") return !t.rating;
   if (w === "is:failed") return t.status === "error";
+  if (w === "is:fresh") return !t.plays;
   const exact = /^key:(\d{1,2}[ab])$/.exec(w);
   if (exact) return t.camelot?.toLowerCase() === exact[1];
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
@@ -820,7 +828,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nartist:\"Name\"  by that artist\nis:unrated · is:failed"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nartist:\"Name\"  by that artist\nis:fresh  never played · is:unrated · is:failed"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
@@ -1093,7 +1101,7 @@ export function Browser() {
                       const why = prev ? hardMix(prev, t) : null;
                       return why && <span className="jump" title={`Hard mix from “${prev!.title}”: ${why}`} />;
                     })()}
-                    <span className="t-title" title={[t.title, t.artist, t.album].filter(Boolean).join("\n")}>
+                    <span className="t-title" title={[t.title, t.artist, t.album, playedLine(t)].filter(Boolean).join("\n")}>
                       <Hl text={t.title} words={hlWords} />
                     </span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}

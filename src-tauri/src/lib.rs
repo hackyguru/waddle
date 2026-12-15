@@ -1005,6 +1005,14 @@ pub fn run() {
             let c = core.clone();
             std::thread::Builder::new().name("ui-state".into()).spawn(move || loop {
                 let _ = c.app.emit("dj://state", c.ui_state());
+                // songs that started playing: count them in the library
+                let plays = std::mem::take(&mut c.dj.lock().unrecorded);
+                if !plays.is_empty() {
+                    for id in plays {
+                        let _ = c.lib.mark_played(id);
+                    }
+                    let _ = c.app.emit("library://changed", ());
+                }
                 std::thread::sleep(Duration::from_millis(33));
             })?;
             Ok(())
