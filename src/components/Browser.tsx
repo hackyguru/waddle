@@ -561,16 +561,9 @@ export function Browser() {
         const gone = new Set(multi.length ? multi : cur >= 0 ? [rows[cur].id] : []);
         if (!gone.size || e.repeat) return;
         e.preventDefault();
-        const done = () => {
-          setMulti([]);
-          setSelected(null);
-        };
-        (view === "queue"
-          ? api.queueSet((queue ?? []).filter((id) => !gone.has(id)))
-          : api.playlistUpdate(pl!.id, { tracks: pl!.tracks.filter((id) => !gone.has(id)) })
-        )
-          .then(done)
-          .catch((err) => toast(String(err)));
+        setMulti([]);
+        setSelected(null);
+        removeIds(gone);
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
@@ -594,10 +587,28 @@ export function Browser() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** Replace the AI Queue's or this playlist's songs, with an Undo in the toast. */
+  const replaceList = async (next: number[], n: number) => {
+    const isQ = view === "queue";
+    const plId = pl?.id;
+    const prev = isQ ? [...(queue ?? [])] : [...(pl?.tracks ?? [])];
+    const set = (l: number[]) => (isQ ? api.queueSet(l) : plId != null ? api.playlistUpdate(plId, { tracks: l }) : Promise.resolve());
+    try {
+      await set(next);
+      toast(n === 1 ? "Removed 1 song" : `Removed ${n} songs`, { label: "Undo", run: () => void set(prev).catch((e) => toast(String(e))) }, 6000);
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+  const removeIds = (gone: Set<number>) => {
+    const cur = view === "queue" ? (queue ?? []) : (pl?.tracks ?? []);
+    const next = cur.filter((id) => !gone.has(id));
+    return replaceList(next, cur.length - next.length);
+  };
   const removeFromQueue = (idx: number) => {
     const q = [...(queue ?? [])];
     q.splice(idx, 1);
-    api.queueSet(q);
+    replaceList(q, 1);
   };
 
   return (
@@ -967,8 +978,10 @@ export function Browser() {
                 {manualPl && (
                   <button
                     onClick={run(() => {
-                      const list = pl!.tracks.filter((_, k) => k !== menu.idx);
-                      api.playlistUpdate(pl!.id, { tracks: list });
+                      replaceList(
+                        pl!.tracks.filter((_, k) => k !== menu.idx),
+                        1,
+                      );
                     })}
                   >
                     <Icon name="x" />
@@ -1047,9 +1060,7 @@ export function Browser() {
             <ActBtn
               className="mb-btn"
               onRun={async () => {
-                const gone = new Set(multi);
-                if (view === "queue") await api.queueSet((queue ?? []).filter((id) => !gone.has(id)));
-                else await api.playlistUpdate(pl!.id, { tracks: pl!.tracks.filter((id) => !gone.has(id)) });
+                await removeIds(new Set(multi));
                 setMulti([]);
               }}
             >
