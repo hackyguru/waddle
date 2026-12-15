@@ -58,6 +58,12 @@ export function beginDrag(e: React.PointerEvent, payload: DragPayload) {
       const t = targetAt(ev.clientX, ev.clientY);
       if (t) drop(t, payload);
     }
+    if (started) {
+      // a drag that ends where it began must not also count as a click
+      const eat = (c: MouseEvent) => (c.stopPropagation(), c.preventDefault());
+      window.addEventListener("click", eat, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 0);
+    }
   };
   const up = (ev: PointerEvent) => end(ev);
   const key = (ev: KeyboardEvent) => ev.key === "Escape" && end(null);

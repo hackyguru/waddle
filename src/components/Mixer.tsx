@@ -23,6 +23,18 @@ export function MixCountdown({ bar }: { bar?: number }) {
   );
 }
 
+/** The value a control is heading to: the engine echoes changes back ~30×/s, so fast wheel / key
+ *  steps add up on what was last sent, not on a prop that hasn't caught up yet. */
+function useLive(value: number) {
+  const r = useRef({ v: value, t: 0 });
+  // after a short pause the engine's value wins again (something else may have moved it)
+  if (performance.now() - r.current.t > 250) r.current.v = value;
+  return {
+    get: () => (performance.now() - r.current.t > 250 ? value : r.current.v),
+    set: (v: number) => ((r.current = { v, t: performance.now() }), v),
+  };
+}
+
 function Knob({
   value,
   min = 0,
@@ -45,6 +57,8 @@ function Knob({
   color: string;
 }) {
   const drag = useRef<{ y: number; v: number } | null>(null);
+  const live = useLive(value);
+  const nudge = (dv: number) => onChange(live.set(Math.max(min, Math.min(max, live.get() + dv))));
   const norm = (value - min) / (max - min);
   const a0 = -135;
   const ang = a0 + norm * 270;
@@ -79,7 +93,8 @@ function Knob({
       onPointerCancel={() => (drag.current = null)}
       onDoubleClick={() => onChange(def)}
       // a trackpad / wheel turns it too, and the arrow keys when it has focus
-      onWheel={(e) => onChange(Math.max(min, Math.min(max, value - (e.deltaY / 600) * (max - min))))}
+      onWheel={(e) => nudge(-(e.deltaY / 600) * (max - min))}
+      onMouseDown={(e) => e.preventDefault() /* a click mustn't take focus: the arrow keys stay with the library */}
       role="slider"
       tabIndex={0}
       aria-label={label}
@@ -88,8 +103,8 @@ function Knob({
       aria-valuenow={Math.round(value * 100) / 100}
       onKeyDown={(e) => {
         const step = (max - min) * (e.shiftKey ? 0.01 : 0.05);
-        if (e.key === "ArrowUp" || e.key === "ArrowRight") onChange(Math.min(max, value + step));
-        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") onChange(Math.max(min, value - step));
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") nudge(step);
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") nudge(-step);
         else return;
         e.preventDefault();
       }}
@@ -138,7 +153,8 @@ function VFader({ value, onChange, ai }: { value: number; onChange: (v: number) 
     const r = ref.current!.getBoundingClientRect();
     return 1 - (clientY - r.top) / r.height;
   };
-  const set = (v: number) => onChange(Math.max(0, Math.min(1, v)));
+  const live = useLive(value);
+  const set = (v: number) => onChange(live.set(Math.max(0, Math.min(1, v))));
   return (
     <div
       className="vfader"
@@ -158,10 +174,11 @@ function VFader({ value, onChange, ai }: { value: number; onChange: (v: number) 
       }}
       onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(at(e.clientY) - grab.current)}
       onDoubleClick={() => set(1)}
+      onMouseDown={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 0.01 : 0.05;
-        if (e.key === "ArrowUp" || e.key === "ArrowRight") set(value + step);
-        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") set(value - step);
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") set(live.get() + step);
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") set(live.get() - step);
         else return;
         e.preventDefault();
       }}
