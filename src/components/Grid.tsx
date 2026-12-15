@@ -35,7 +35,7 @@ export function GridPanel({ deck, x, y, onClose }: { deck: number; x: number; y:
   return (
     <Popover x={x} y={y} width={330} onClose={onClose}>
       <div className="sm-title">
-        <b>Beat grid</b> · {an.bpm.toFixed(2)} BPM · first downbeat {an.first_beat.toFixed(3)} s
+        <b>Beat grid</b> <span className="dim">· downbeat at {an.first_beat.toFixed(3)} s</span>
         {an.grid_orig && <span className="dim"> · edited</span>}
       </div>
       <div className="grid-ed">
@@ -71,9 +71,9 @@ export function GridPanel({ deck, x, y, onClose }: { deck: number; x: number; y:
         <div className="grid-row">
           <span className="gl">Tap</span>
           <button className="pbtn tap" onPointerDown={tap} title="Tap along to the beat (4+ taps)">
-            TAP
+            Tap
           </button>
-          <span className="tap-read">{tapBpm ? `${tapBpm.toFixed(2)} BPM` : "tap 4+ times…"}</span>
+          <span className="tap-read">{tapBpm ? `${tapBpm.toFixed(2)} BPM` : "—"}</span>
           <button className="pbtn" disabled={!tapBpm} onClick={() => tapBpm && run("bpm", tapBpm)} title="Use the tapped tempo">
             Use
           </button>

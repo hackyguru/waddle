@@ -6326,3 +6326,39 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .accent-swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
 .side-item.drop-over { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
 .side-item:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: -2px; }
+
+/* ---- beat grid popover, v4 */
+.grid-ed { gap: 10px; padding: 6px 4px 4px; }
+.grid-row { gap: 6px; }
+.grid-row .gl { width: 52px; font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dim); }
+.stem-menu .grid-ed button.pbtn {
+  width: auto;
+  flex: 1;
+  justify-content: center;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 12px;
+  gap: 0;
+}
+.stem-menu .grid-ed button.pbtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.11); }
+.stem-menu .grid-ed button.pbtn:disabled { opacity: 0.4; }
+.stem-menu .grid-ed button.pbtn.tap { flex: 1.4; font-weight: 600; }
+.stem-menu .grid-ed button.pbtn.tap:active { background: var(--accent); color: #fff; }
+.grid-ed .bpm-in {
+  width: 84px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+.grid-ed .bpm-in:focus { outline: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.grid-ed .tap-read { flex: 1; text-align: center; font-size: 12px; }
+.grid-row.foot:empty { display: none; }
+.stem-menu .grid-ed button.pbtn { display: inline-flex; align-items: center; text-align: center; }
