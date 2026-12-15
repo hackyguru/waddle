@@ -201,7 +201,19 @@ export function Popover({ x, y, width = 300, onClose, children }: { x: number; y
   close.current = onClose;
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return close.current();
+      // ↑ ↓ move through the menu's buttons (fields inside it keep their arrows)
+      if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || !ref.current) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      const items = [...ref.current.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+      if (!items.length) return;
+      e.preventDefault();
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = at < 0 ? (e.key === "ArrowDown" ? 0 : items.length - 1) : (at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+      items[next].focus();
+    };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t)) return;
