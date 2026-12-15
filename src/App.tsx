@@ -399,7 +399,10 @@ function ConnectModal() {
           </div>
           <div className="code" onClick={() => info && copy(info.command, "cmd")}>
             {info?.command}
-            <span className="copy">{copied === "cmd" ? "copied" : "copy"}</span>
+            <span className={`copy ${copied === "cmd" ? "done" : ""}`}>
+              <Icon name={copied === "cmd" ? "check" : "copy"} size={12} />
+              {copied === "cmd" ? "Copied" : "Copy"}
+            </span>
           </div>
         </div>
         <div className="step">
@@ -408,7 +411,10 @@ function ConnectModal() {
           </div>
           <pre className="code" onClick={() => copy(json, "json")}>
             {json}
-            <span className="copy">{copied === "json" ? "copied" : "copy"}</span>
+            <span className={`copy ${copied === "json" ? "done" : ""}`}>
+              <Icon name={copied === "json" ? "check" : "copy"} size={12} />
+              {copied === "json" ? "Copied" : "Copy"}
+            </span>
           </pre>
         </div>
         <div className="modal-actions">
