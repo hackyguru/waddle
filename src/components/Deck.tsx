@@ -147,6 +147,7 @@ function DeckArt({ deck, trackId }: { deck: number; trackId?: number }) {
 
 function TimeReadout({ deck }: { deck: number }) {
   useLiveTick();
+  const elapsed = useLayout((s) => s.elapsed);
   const d = useStore.getState().ui?.engine.decks[deck];
   if (!d?.track_id) return <div className="time">--:--.-</div>;
   const pos = livePos(deck);
@@ -163,7 +164,13 @@ function TimeReadout({ deck }: { deck: number }) {
   const inPhrase = bar > 0 ? (bar - 1) % 8 : -1;
   return (
     <div className="time-row">
-      <div className={`time ${remaining < 30 && d.playing ? "warn" : ""}`}>-{fmtTime(remaining, true)}</div>
+      <div
+        className={`time ${remaining < 30 && d.playing ? "warn" : ""}`}
+        onClick={() => useLayout.setState((s) => ({ elapsed: !s.elapsed }))}
+        title={elapsed ? "Time played — click for time left" : "Time left — click for time played"}
+      >
+        {elapsed ? fmtTime(pos / (d.rate || 1), true) : `-${fmtTime(remaining, true)}`}
+      </div>
       {bar > 0 && (
         <div className="phrase" title={`Bar ${bar} · bar ${inPhrase + 1} of the 8-bar phrase`}>
           <span className="phrase-bar">{bar}</span>

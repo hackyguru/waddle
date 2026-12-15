@@ -6284,3 +6284,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 }
 .feed .ev.now::before { width: 5px; height: 5px; left: 1px; opacity: 1; background: var(--ok); }
 .feed .ev.now .ev-text::before { content: none; }
+.time-row .time { cursor: pointer; user-select: none; }
