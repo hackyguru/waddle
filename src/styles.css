@@ -6290,3 +6290,12 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .dq-mix { display: inline-flex; gap: 6px; flex: none; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--dim2); }
 .dq-mix .fit:last-child:not(:first-child) { color: var(--key); font-weight: 600; }
 .dq-mix .nofit { color: var(--dim); opacity: 0.6; }
+/* top bar: the centre never overlaps; the search box gives way first */
+.top-center { flex: 1 0 auto; }
+.top-search { min-width: 0; flex: 0 1 200px; }
+@media (max-width: 1400px) {
+  .top-center .pill-sub { display: none; }
+  .master-bpm .lbl { display: none; }
+  .top-search span { display: none; }
+  .top-search { flex: 0 0 auto; }
+}
