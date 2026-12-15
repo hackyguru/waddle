@@ -6699,3 +6699,8 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stem-menu .si-actions .chip { width: auto; padding: 3px 10px; }
 /* focus mode: the channel faders take the extra height too */
 .decks.fill .channel > .fader-row { max-height: 460px; }
+
+/* a song from Finder held over a deck: that deck shows through */
+.drop-overlay { pointer-events: none; transition: background 0.15s; }
+.drop-overlay.on-deck { background: rgba(8, 12, 20, 0.45); }
+.drop-overlay.on-deck .drop-box { background: rgba(14, 14, 18, 0.92); }

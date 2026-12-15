@@ -14,7 +14,7 @@ import { AIPanel } from "./components/AIPanel";
 import { Preferences } from "./components/Preferences";
 import { Icon, Popover, pressable } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
-import { useDrag } from "./lib/drag";
+import { sendToDeck, useDrag } from "./lib/drag";
 import { useLayout, useSetEnd } from "./lib/layout";
 import { AICursor, borrowedView } from "./components/AICursor";
 
@@ -507,8 +507,31 @@ function ConnectModal() {
   );
 }
 
+/** Which deck a Finder drop is over (the webview reports device pixels). */
+function deckAt(pos: { x: number; y: number }): number | null {
+  const k = window.devicePixelRatio * useLayout.getState().zoom;
+  for (const el of document.elementsFromPoint(pos.x / k, pos.y / k)) {
+    const d = (el as HTMLElement).closest?.("[data-drop^='deck:']")?.getAttribute("data-drop");
+    if (d) return Number(d.split(":")[1]);
+  }
+  return null;
+}
+
+/** Once a dropped file is in the library and analyzed, load it on the deck. */
+async function loadWhenReady(path: string, deck: number) {
+  const name = path.split("/").pop() ?? path;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120_000) {
+    const t = useStore.getState().tracks.find((x) => x.path === path);
+    if (t?.status === "ok") return sendToDeck(deck, t.id, null, true);
+    if (t?.status === "error") return toast(`Couldn't analyze ${name}`);
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  toast(`${name} is still being analyzed — load it from the library when it's ready`);
+}
+
 function DropZone() {
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState<false | "lib" | number>(false);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let dead = false;
@@ -516,12 +539,15 @@ function DropZone() {
       .onDragDropEvent((e) => {
         const p = e.payload;
         // only real files from Finder (in-app drags don't use the native handler)
-        if (p.type === "enter") setOver(p.paths.length > 0);
-        else if (p.type === "over") {
-        } else if (p.type === "leave") setOver(false);
+        if (p.type === "enter") setOver(p.paths.length > 0 ? (p.paths.length === 1 ? (deckAt(p.position) ?? "lib") : "lib") : false);
+        else if (p.type === "over") setOver((o) => (o === false ? o : typeof o === "number" || o === "lib" ? (deckAt(p.position) ?? "lib") : o));
+        else if (p.type === "leave") setOver(false);
         else if (p.type === "drop") {
           setOver(false);
-          if (p.paths.length) importMusic(p.paths);
+          if (!p.paths.length) return;
+          // one song dropped on a deck: import it and put it there
+          const deck = p.paths.length === 1 && !/\.m3u8?$/i.test(p.paths[0]) ? deckAt(p.position) : null;
+          importMusic(p.paths).then(() => deck != null && loadWhenReady(p.paths[0], deck));
         }
       })
       // unmounted before the listener arrived (StrictMode): drop it, or every Finder drop imports twice
@@ -531,11 +557,11 @@ function DropZone() {
       unlisten?.();
     };
   }, []);
-  if (!over) return null;
+  if (over === false) return null;
   return (
-    <div className="drop-overlay">
+    <div className={`drop-overlay ${typeof over === "number" ? `on-deck d${over}` : ""}`}>
       <div className="drop-box">
-        <div className="drop-title">Drop to import</div>
+        <div className="drop-title">{typeof over === "number" ? `Drop to play on Deck ${over + 1}` : "Drop to import"}</div>
       </div>
     </div>
   );
