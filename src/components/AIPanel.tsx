@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, toast, trackName, useStore, type LogEntry } from "../lib/api";
+import { api, fmtTime, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
 import { Icon } from "./ui";
 
 /** One-tap requests while a set is playing. */
@@ -43,6 +43,46 @@ function toBlocks(log: LogEntry[]): Block[] {
     else out.push({ t: "event", e, now: /^(▶ )?(Now playing|Set started|Starting with)/.test(e.text) });
   });
   return out;
+}
+
+/** What's on now (cover, title, how far in) and what's coming: the top of the docked panel. */
+function NowCard() {
+  const ui = useStore((s) => s.ui);
+  const byId = useStore((s) => s.byId);
+  const e = ui?.engine;
+  const m = e ? e.decks[e.master] : null;
+  const cur = m?.track_id ? byId.get(m.track_id) : undefined;
+  const art = useArtwork(cur?.id);
+  if (!ui || !e || !m || !cur) return null;
+  const other = e.decks[1 - e.master];
+  const tr = e.transition;
+  const nextId =
+    (tr ? e.decks[tr.to_deck].track_id : undefined) ??
+    ui.armed?.to ?? (other.track_id && !other.playing ? other.track_id : undefined) ?? ui.deck_queues[e.master][0]?.track_id ?? ui.queue[0];
+  const next = nextId != null ? byId.get(nextId) : undefined;
+  const pct = m.duration ? Math.min(100, (m.pos / m.duration) * 100) : 0;
+  return (
+    <div className={`now-card deck-${e.master}`}>
+      <div className="now-main">
+        {art ? <img className="now-art" src={art} alt="" draggable={false} /> : <div className="now-art blank"><Icon name="note" size={18} /></div>}
+        <div className="now-text">
+          <div className="now-title">{cur.title}</div>
+          <div className="now-artist">{cur.artist}</div>
+        </div>
+        <div className="now-time">-{fmtTime(Math.max(0, m.duration - m.pos) / (m.rate || 1))}</div>
+      </div>
+      <div className="now-bar">
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      {next && (
+        <div className="now-next">
+          <Icon name="right" size={11} />
+          <span className="now-next-t">{next.title}</span>
+          <span className="now-next-a">{next.artist}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -164,6 +204,7 @@ export function AIPanel() {
         </div>
       )}
 
+      <NowCard />
       <div className="feed" ref={feed}>
         {!chatted && (
           <div className="welcome">
