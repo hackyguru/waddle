@@ -421,7 +421,8 @@ export function Mixer() {
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && setX(e.clientX)}
         onDoubleClick={() => api.setCrossfader(0)}
         onMouseDown={(e) => e.preventDefault()}
-        onWheel={(e) => nudgeX((e.deltaX || e.deltaY) / 400)}
+        // only a sideways swipe: scrolling past it mustn't move the mix
+        onWheel={(e) => Math.abs(e.deltaX) > Math.abs(e.deltaY) && nudgeX(e.deltaX / 400)}
         onKeyDown={(e) => {
           const step = e.shiftKey ? 0.02 : 0.1;
           if (e.key === "ArrowRight" || e.key === "ArrowUp") nudgeX(step);
