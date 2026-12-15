@@ -96,7 +96,7 @@ function plainWords(search: string): string[] {
   return search
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*|is:\w+)$/.test(w));
+    .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*|(is|key):\w+)$/.test(w));
 }
 
 /** Same song twice in the library: same title and artist, whatever the file. */
@@ -108,6 +108,8 @@ function wordMatches(w: string, t: Track, hay: string, dupes: Set<string>): bool
   if (w === "is:dupe") return dupes.has(songKey(t));
   if (w === "is:unrated") return !t.rating;
   if (w === "is:failed") return t.status === "error";
+  const exact = /^key:(\d{1,2}[ab])$/.exec(w);
+  if (exact) return t.camelot?.toLowerCase() === exact[1];
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
   if (range && t.bpm) {
     const [lo, hi] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
@@ -773,7 +775,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nis:unrated · is:failed"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nis:unrated · is:failed"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {

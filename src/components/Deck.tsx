@@ -7,7 +7,8 @@ import { api, revealSong, songIdOf, usePlaylists, fmtTime, getAnalysis, livePos,
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
-import { Icon, Popover } from "./ui";
+import { Icon, Popover, pressable } from "./ui";
+import { KeyWheel } from "./KeyWheel";
 import { LoopFades, LyricsPanel } from "./Lyrics";
 
 /** Bar numbers in the part badge: "28" on a bar line, "28.25" a beat past it (edges dragged by beats). */
@@ -312,6 +313,11 @@ export function Deck({ deck }: { deck: number }) {
   const d = ui?.engine.decks[deck];
   const track = d?.track_id != null ? byId.get(d.track_id) : undefined;
   const isMaster = ui?.engine.master === deck && !!d?.playing;
+  const [wheel, setWheel] = useState<{ x: number; y: number } | null>(null);
+  const openWheel = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setWheel({ x: r.right + 4, y: r.bottom });
+  };
   const tr = ui?.engine.transition;
   const incoming = tr && tr.to_deck === deck;
   const outgoing = tr && tr.from_deck === deck;
@@ -442,12 +448,22 @@ export function Deck({ deck }: { deck: number }) {
           </div>
           <div
             className={`key ${d?.semis ? "shifted" : ""} ${track?.camelot ?? an?.camelot ? "" : "none"}`}
-            title={d?.semis ? `${track?.key ?? ""} — key shifted ${d.semis > 0 ? "+" : ""}${Math.round(d.semis)} semitone(s)` : track?.key ?? ""}
+            title={`${d?.semis ? `${track?.key ?? ""} — key shifted ${d.semis > 0 ? "+" : ""}${Math.round(d.semis)} semitone(s)` : track?.key ?? ""}\nClick: the key wheel`.trim()}
+            {...pressable(() => openWheel(document.activeElement as HTMLElement))}
+            onClick={(e) => openWheel(e.currentTarget)}
           >
             {shiftCamelot(track?.camelot ?? an?.camelot ?? "--", Math.round(d?.semis ?? 0))}
           </div>
         </div>
       </div>
+      {wheel && (
+        <KeyWheel
+          camelot={shiftCamelot(track?.camelot ?? an?.camelot ?? "", Math.round(d?.semis ?? 0)) || null}
+          x={wheel.x}
+          y={wheel.y}
+          onClose={() => setWheel(null)}
+        />
+      )}
       <OverviewWave deck={deck} />
       <div className="deck-controls">
         <div className="ctl-group transport">

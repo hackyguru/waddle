@@ -6593,3 +6593,69 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   color: var(--accent-text);
   text-decoration-color: currentColor;
 }
+
+/* the Camelot key wheel (click a deck's key) */
+.deck .key[role="button"] {
+  cursor: pointer;
+}
+.key-wheel {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.kw-seg {
+  cursor: pointer;
+}
+.kw-seg path {
+  fill: rgba(255, 255, 255, 0.04);
+  stroke: var(--bg, #0d0d10);
+  stroke-width: 1;
+  transition: fill 0.12s;
+}
+.kw-seg text {
+  fill: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.kw-seg text.kw-n {
+  fill: var(--dim);
+  font-size: 9px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.kw-seg.empty text {
+  fill: var(--dim);
+  opacity: 0.6;
+}
+.kw-seg.fit path {
+  fill: rgba(52, 211, 153, 0.16);
+}
+.kw-seg.fit text:not(.kw-n) {
+  fill: #6ee7b7;
+}
+.kw-seg.cur path {
+  fill: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.kw-seg.cur text {
+  fill: #fff;
+}
+.kw-seg:hover path {
+  fill: rgba(255, 255, 255, 0.12);
+}
+.kw-seg.fit:hover path {
+  fill: rgba(52, 211, 153, 0.28);
+}
+.kw-mid {
+  fill: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.kw-hint {
+  font-size: 10.5px;
+  color: var(--dim);
+}
