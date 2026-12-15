@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { typing } from "./Keys";
 import { create } from "zustand";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, IMPORT_EXTENSIONS, toast, useStore, type SamplerSlot } from "../lib/api";
@@ -8,6 +9,9 @@ const BUILTINS = [
   "Air horn", "Siren", "Riser", "Impact", "Kick", "Clap", "Snare roll", "Laser",
   "Downlifter", "Rewind", "Hi-hat", "Sub drop", "Vox hey", "Noise sweep", "Gunshot", "Scratch",
 ];
+
+const PAD_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI"];
+const PAD_LABEL = "12345678QWERTYUI";
 
 export const useSamplerOpen = create<{ open: boolean }>(() => ({ open: false }));
 
@@ -23,6 +27,22 @@ export function SamplerPanel() {
   useEffect(() => {
     if (isOpen) reload();
   }, [isOpen]);
+  // while it's open the keyboard plays it: 1–8 the top row, Q–I the bottom (⇧ stops)
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || typing(e.target) || document.querySelector(".modal-bg, .pal-bg")) return;
+      const i = PAD_KEYS.indexOf(e.code);
+      if (i < 0 || !bankRef.current[i]) return;
+      e.preventDefault();
+      e.stopPropagation();
+      api.samplerPlay(i, e.shiftKey).catch((er) => toast(String(er)));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [isOpen]);
+  const bankRef = useRef(bank);
+  bankRef.current = bank;
   if (!isOpen) return null;
   const run = (p: Promise<unknown>) =>
     p
@@ -59,9 +79,9 @@ export function SamplerPanel() {
                 e.preventDefault();
                 setMenu({ i, x: e.clientX, y: e.clientY });
               }}
-              title={s ? `${s.name}${s.looped ? " (loop — click again to stop)" : ""} · ⇧-click stops · right-click to change` : "Empty — click to choose a sound"}
+              title={s ? `${s.name} · key ${PAD_LABEL[i]}${s.looped ? " (loop — click again to stop)" : ""} · ⇧-click stops · right-click to change` : "Empty — click to choose a sound"}
             >
-              <span className="snum">{i + 1}</span>
+              <span className="snum">{PAD_LABEL[i]}</span>
               {s ? <span className="sname">{s.name}</span> : <Icon name="plus" size={14} className="sadd" />}
               {s?.looped && <Icon name="loop" size={10} className="sloop" />}
             </button>
