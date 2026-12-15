@@ -1026,9 +1026,23 @@ export function Browser() {
       {multi.length > 1 && (
         <div className="multi-bar">
           <b>{multi.length} selected</b>
-          <ActBtn className="mb-btn" onRun={() => api.queueAdd(multi).then(() => toast(`Added ${multi.length} songs to the AI queue`))}>
-            <Icon name="queueAdd" size={13} /> AI queue
-          </ActBtn>
+          {view === "queue" || manualPl ? (
+            <ActBtn
+              className="mb-btn"
+              onRun={async () => {
+                const gone = new Set(multi);
+                if (view === "queue") await api.queueSet((queue ?? []).filter((id) => !gone.has(id)));
+                else await api.playlistUpdate(pl!.id, { tracks: pl!.tracks.filter((id) => !gone.has(id)) });
+                setMulti([]);
+              }}
+            >
+              <Icon name="x" size={13} /> Remove
+            </ActBtn>
+          ) : (
+            <ActBtn className="mb-btn" onRun={() => api.queueAdd(multi).then(() => toast(`Added ${multi.length} songs to the AI queue`))}>
+              <Icon name="queueAdd" size={13} /> AI queue
+            </ActBtn>
+          )}
           <button className="mb-btn" onClick={(e) => setMultiMenu({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().top - 8 })}>
             <Icon name="playlist" size={13} /> Playlist <Icon name="up" size={11} />
           </button>
