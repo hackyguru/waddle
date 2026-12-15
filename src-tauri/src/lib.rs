@@ -11,6 +11,7 @@ mod core;
 pub mod decode;
 pub mod engine;
 pub mod fx;
+pub mod radio;
 pub mod recorder;
 pub mod viz;
 pub mod sampler;
@@ -581,6 +582,29 @@ fn record(core: CoreState, on: bool) -> Result<String, String> {
     if on { core.start_recording(false) } else { core.stop_recording(false) }.map_err(err)
 }
 
+/// Logos radio: download what it needs (once).
+#[tauri::command]
+fn radio_setup(core: CoreState) -> Result<(), String> {
+    core.radio.setup().map_err(err)
+}
+
+/// Go on air. Without a password the station is public.
+#[tauri::command]
+fn radio_start(core: CoreState, name: String, password: Option<String>) -> Result<(), String> {
+    core.radio.start(radio::Station { name, password }).map_err(err)
+}
+
+/// Go off air, or cancel the download.
+#[tauri::command]
+fn radio_stop(core: CoreState) {
+    core.radio.stop();
+}
+
+#[tauri::command]
+fn radio_remove(core: CoreState) -> Result<(), String> {
+    core.radio.remove().map_err(err)
+}
+
 #[tauri::command]
 async fn record_video(core: CoreState<'_>, on: bool) -> Result<String, String> {
     let core = core.inner().clone();
@@ -957,6 +981,25 @@ pub fn run() {
             if prefs.mixing.auto_stems {
                 stems::warm_up();
             }
+            let radio = {
+                let (tap, sr, now) = (engine.clone(), engine.clone(), engine.clone());
+                let tracks = lib.clone();
+                radio::Radio::new(
+                    data_dir.join("radio"),
+                    radio::Hooks {
+                        tap: Box::new(move |t| tap.send(Cmd::Broadcast(t))),
+                        sample_rate: Box::new(move || sr.status().sample_rate),
+                        // the louder deck is the one people hear
+                        now_playing: Box::new(move || {
+                            let st = now.status();
+                            let d = st.decks.iter().filter(|d| d.playing && d.level > 0.01).max_by(|a, b| a.level.total_cmp(&b.level))?;
+                            let t = tracks.track(d.track_id?)?;
+                            Some(if t.artist.is_empty() { t.title } else { format!("{} – {}", t.artist, t.title) })
+                        }),
+                        log: Box::new(|k, m| stems::log(k, m)),
+                    },
+                )
+            };
             let core = Arc::new(Core {
                 app: app.handle().clone(),
                 lib,
@@ -975,6 +1018,7 @@ pub fn run() {
                 video: Mutex::new(None),
                 video_job: Mutex::new(None),
                 sampler: Mutex::new(Vec::new()),
+                radio,
                 cue_preview: Mutex::new([false; 2]),
                 audio_before_controller: Mutex::new(None),
                 auto_audio_device: Mutex::new(None),
@@ -1042,6 +1086,10 @@ pub fn run() {
             sampler_grab,
             sampler_edit,
             sampler_volume,
+            radio_setup,
+            radio_start,
+            radio_stop,
+            radio_remove,
             get_playlists,
             playlist_create,
             playlist_update,
@@ -1124,8 +1172,15 @@ pub fn run() {
             hot_cue,
             get_cues
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Waddle");
+        .build(tauri::generate_context!())
+        .expect("error while running Waddle")
+        .run(|app, e| {
+            if let tauri::RunEvent::Exit = e {
+                if let Some(core) = app.try_state::<Arc<Core>>() {
+                    core.radio.quit();
+                }
+            }
+        });
 }
 
 #[cfg(test)]

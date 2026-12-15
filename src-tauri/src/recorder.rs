@@ -51,6 +51,16 @@ impl RecTap {
     }
 }
 
+/// A tap for the engine, and the other end: filled buffers, and where to hand them back (empty).
+pub fn pool() -> (RecTap, Receiver<Vec<f32>>, Sender<Vec<f32>>) {
+    let (free_tx, free) = bounded::<Vec<f32>>(POOL);
+    let (full, full_rx) = bounded::<Vec<f32>>(POOL);
+    for _ in 0..POOL {
+        free_tx.send(Vec::with_capacity(FRAMES * 2)).unwrap();
+    }
+    (RecTap { free, full, cur: None, dropped: 0 }, full_rx, free_tx)
+}
+
 /// The app's end: the writer thread.
 pub struct Recording {
     pub path: PathBuf,
@@ -66,11 +76,7 @@ impl Recording {
         }
         let mut f = BufWriter::with_capacity(1 << 20, File::create(path)?);
         write_header(&mut f, sr, 0)?;
-        let (free_tx, free_rx) = bounded::<Vec<f32>>(POOL);
-        let (full_tx, full_rx) = bounded::<Vec<f32>>(POOL);
-        for _ in 0..POOL {
-            free_tx.send(Vec::with_capacity(FRAMES * 2)).unwrap();
-        }
+        let (tap, full_rx, free_tx) = pool();
         let thread = std::thread::Builder::new().name("recorder".into()).spawn(move || -> Result<u64> {
             let mut frames = 0u64;
             let mut hdr_at = 0u64;
@@ -102,7 +108,7 @@ impl Recording {
         })?;
         Ok((
             Recording { path: path.to_path_buf(), started: std::time::Instant::now(), thread: Some(thread) },
-            RecTap { free: free_rx, full: full_tx, cur: None, dropped: 0 },
+            tap,
         ))
     }
 

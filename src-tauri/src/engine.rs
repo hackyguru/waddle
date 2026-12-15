@@ -248,6 +248,8 @@ pub enum Cmd {
     SamplerVolume(f32),
     /// Start (Some) or stop (None) recording the master output.
     Record(Option<Box<crate::recorder::RecTap>>),
+    /// The master output to the radio encoder (None = off air).
+    Broadcast(Option<Box<crate::recorder::RecTap>>),
     SetFx { deck: usize, kind: crate::fx::FxKind, beats: f32, level: f32, on: bool, off_after_sec: Option<f64>, at_beat: Option<f64> },
     /// Stems for the deck's queued next item (`uid`), separated after it was queued.
     SetNextStems { deck: usize, uid: u64, vocals: Arc<TrackBuf>, music: Arc<TrackBuf> },
@@ -1023,6 +1025,7 @@ struct Engine {
     master_out: [usize; 2],
     cue_out: Option<[usize; 2]>,
     rec: Option<Box<crate::recorder::RecTap>>,
+    cast: Option<Box<crate::recorder::RecTap>>,
     sampler: Vec<crate::sampler::Voice>,
     sampler_vol: f32,
     sbuf: Vec<f32>,
@@ -1049,6 +1052,7 @@ impl Engine {
             master_out: [0, 1],
             cue_out: None,
             rec: None,
+            cast: None,
             sampler: (0..crate::sampler::SLOTS).map(|_| crate::sampler::Voice::default()).collect(),
             sampler_vol: 0.8,
             sbuf: vec![0.0; 2 * CHUNK],
@@ -1373,6 +1377,7 @@ impl Engine {
                 }
                 self.rec = tap;
             }
+            Cmd::Broadcast(tap) => self.cast = tap,
             Cmd::SetFx { deck, kind, beats, level, on, off_after_sec, at_beat } => {
                 let d = &mut self.decks[deck];
                 match at_beat.filter(|_| d.playing) {
@@ -1932,6 +1937,9 @@ impl Engine {
                 }
                 self.master_level = self.master_level.max(l.abs()).max(r.abs());
                 if let Some(t) = self.rec.as_mut() {
+                    t.push(l, r);
+                }
+                if let Some(t) = self.cast.as_mut() {
                     t.push(l, r);
                 }
                 let o = (f0 + i) * channels;

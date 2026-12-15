@@ -209,6 +209,19 @@ export type UiState = {
   recording_video?: boolean;
   /** a video being rendered: progress 0..1 */
   video_render?: number | null;
+  /** going live on Logos radio */
+  radio?: {
+    available: boolean;
+    phase: "none" | "setup" | "ready" | "starting" | "connecting" | "live" | "stopping";
+    progress: number;
+    /** bytes */
+    download: number;
+    name: string;
+    public: boolean;
+    fingerprint: string | null;
+    secs: number;
+    error: string | null;
+  };
   /** the DJ is mixing this track in by hand; the autopilot follows */
   following?: string | null;
 };
@@ -480,6 +493,10 @@ export const api = {
   samplerVolume: (v: number) => invoke<void>("sampler_volume", { v }),
   record: (on: boolean) => invoke<string>("record", { on }),
   recordVideo: (on: boolean) => invoke<string>("record_video", { on }),
+  radioSetup: () => invoke<void>("radio_setup"),
+  radioStart: (name: string, password?: string) => invoke<void>("radio_start", { name, password: password ?? null }),
+  radioStop: () => invoke<void>("radio_stop"),
+  radioRemove: () => invoke<void>("radio_remove"),
   cancelVideo: () => invoke<void>("cancel_video"),
   quickTransition: (style?: string, at?: { deck: number; bar: number }) =>
     invoke<string>("quick_transition", { style: style ?? null, deck: at?.deck ?? null, atBar: at?.bar ?? null }),

@@ -42,6 +42,7 @@ import {
   Pencil,
   Plug,
   Plus,
+  Radio,
   Play,
   Repeat,
   Scissors,
@@ -111,6 +112,7 @@ const ICONS = {
   gauge: Gauge,
   queueAdd: ListPlus,
   alert: CircleAlert,
+  radio: Radio,
   radioOn: CircleDot,
   radioOff: Circle,
 } as const;

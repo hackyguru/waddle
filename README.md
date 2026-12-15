@@ -205,6 +205,19 @@ When the AI (or autopilot) blends two songs, the incoming song starts so that it
 
 **REC** in the top bar records what's playing on the master to a WAV file in *Music › Waddle › Recordings*. Click it again to stop and save, then use *Show in Finder*. The AI can start and stop it too ("record this set").
 
+## Going live on Logos radio — LIVE
+
+**LIVE** in the top bar puts the master output on air as a station in [Booth](https://github.com/xAlisher/booth-basecamp), the radio for Logos Basecamp. People listen in Basecamp's Receiver module.
+
+- **Optional.** Nothing is downloaded until you press *Download*: about 635 MB, 800 MB on disk, once. It fetches the headless Logos runtime (`logosctl`), Booth's radio module and the modules it needs, each checked against a pinned checksum. The bin icon removes it all.
+- **Public** stations are in the directory that every Receiver shows. **Private** ones need the station's name and password.
+- The stream goes over Tor, so listeners don't see your IP address. The title of the song on air is sent along.
+- The first time takes a few minutes: the Logos network has to accept the station before it can be announced. The button turns red when you're on air.
+- The three words shown while you're live identify your station. Names can be copied, those can't.
+- Apple silicon only. Waddle keeps its own copy, apart from any Basecamp on the same Mac (`src-tauri/src/radio.rs`).
+
+Testing it for real (a private station with a test sound): `WADDLE_RADIO_DIR=/some/dir cargo test --lib radio::tests::goes_live -- --ignored --nocapture`
+
 ## Beat grid — click the BPM on a deck
 
 If a song's beats or bars are off (mixes drift, loops land off the beat), click its **BPM** to fix the grid:

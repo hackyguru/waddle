@@ -6784,3 +6784,27 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   .composer .quick { margin-bottom: 4px; }
 }
 @container aipanel (max-height: 460px) { .next-card .next-notes { display: none; } }
+
+/* ---- Logos radio */
+.top-live { font-variant-numeric: tabular-nums; }
+.top-live.busy { color: var(--amber); }
+.top-live.live, .top-live.live:hover { background: var(--warn); border-color: transparent; color: #fff; }
+.radio-menu { display: flex; flex-direction: column; gap: 8px; padding: 6px; width: 226px; }
+.radio-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.radio-head b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radio-head span { font-size: 11px; color: var(--dim2); }
+.radio-menu p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--dim2); }
+.radio-menu .radio-err { color: var(--warn); overflow-wrap: anywhere; }
+.radio-menu input { height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.25); color: var(--text); font-size: 12.5px; width: 100%; box-sizing: border-box; }
+.radio-menu progress { width: 100%; height: 5px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
+.radio-menu progress::-webkit-progress-bar { background: transparent; }
+.radio-menu progress::-webkit-progress-value { background: var(--accent); }
+.stem-menu .radio-menu button { height: 32px; padding: 0 10px; text-align: center; font-size: 12.5px; }
+.stem-menu .radio-menu .radio-del { width: 24px; height: 22px; padding: 0; display: grid; place-items: center; color: var(--dim); }
+.stem-menu .radio-menu .radio-go { background: var(--accent); color: #fff; font-weight: 600; }
+.stem-menu .radio-menu .radio-go:disabled { opacity: 0.4; cursor: default; }
+.stem-menu .radio-menu .radio-go small { display: inline; margin-left: 4px; color: rgba(255, 255, 255, 0.75); font-weight: 500; }
+.stem-menu .radio-menu .radio-off { background: rgba(255, 255, 255, 0.07); }
+.radio-who { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.25); }
+.stem-menu .radio-who button { flex: 1; height: 26px; color: var(--dim2); }
+.stem-menu .radio-who button.on { background: rgba(255, 255, 255, 0.1); color: var(--text); }
