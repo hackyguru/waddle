@@ -6,6 +6,7 @@ import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
 import { useSamplerOpen } from "./Sampler";
+import { useKeysHelp } from "./Keys";
 import { Icon, IconName } from "./ui";
 
 export const usePalette = create<{ open: boolean }>(() => ({ open: false }));
@@ -34,10 +35,11 @@ const ACTIONS: Action[] = [
       id: `play${n}`,
       label: `Play / pause deck ${n + 1}`,
       icon: "play",
+      keys: n ? "J" : "F",
       when: () => !!decks()?.[n].track_id,
       run: () => (decks()?.[n].playing ? api.pause(n) : api.play(n)),
     },
-    { id: `sync${n}`, label: `Sync deck ${n + 1}`, icon: "waves", when: () => !!decks()?.[n].track_id, run: () => api.deckSync(n) },
+    { id: `sync${n}`, label: `Sync deck ${n + 1}`, icon: "waves", keys: n ? "L" : "S", when: () => !!decks()?.[n].track_id, run: () => api.deckSync(n) },
     { id: `next${n}`, label: `Next on deck ${n + 1}`, icon: "next", when: () => (st().ui?.deck_queues[n].length ?? 0) > 0, run: () => api.deckSkip(n).then((m) => toast(m)) },
   ]),
   { id: "skip", label: "Skip this song", icon: "next", when: () => !!st().ui?.autopilot, run: () => api.skip().then((m) => toast(m)) },
@@ -48,6 +50,7 @@ const ACTIONS: Action[] = [
   { id: "v-queue", label: "AI Queue", icon: "playlist", run: () => st().setView("queue") },
   { id: "v-hist", label: "Played", icon: "playlist", run: () => st().setView("history") },
   { id: "v-aud", label: "Audius", icon: "headphones", run: () => st().setView("audius") },
+  { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
 ];
 

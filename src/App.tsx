@@ -1,3 +1,4 @@
+import { KeysHelp, useDeckKeys } from "./components/Keys";
 import { Palette, usePalette } from "./components/Palette";
 import { useEffect, useState, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
@@ -5,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, toast, importMusic, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
-import { Mixer, quickTransition } from "./components/Mixer";
+import { Mixer } from "./components/Mixer";
 import { Browser, Sidebar } from "./components/Browser";
 import { AudiusBrowser } from "./components/AudiusBrowser";
 import { AIPanel } from "./components/AIPanel";
@@ -393,17 +394,12 @@ function Toast() {
 }
 
 export default function App() {
+  useDeckKeys();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === ",") {
         e.preventDefault();
         useStore.getState().setShowPrefs(true);
-      }
-      const el = e.target as HTMLElement | null;
-      const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "t" || e.key === "T") && !e.repeat) {
-        e.preventDefault();
-        quickTransition();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -420,6 +416,7 @@ export default function App() {
       <TopBar />
       <SamplerPanel />
       <Palette />
+      <KeysHelp />
       <div className="workspace">
         <div className="main">
           {waves && (
