@@ -39,6 +39,8 @@ export function SmartEditor({ id, x, y, onClose }: { id: number | null; x: numbe
       .filter(Boolean),
     compatible_with: String(r.compatible_with ?? "").trim().toUpperCase() || null,
     rating_min: num(String(r.rating_min ?? "")),
+    never_played: !!r.never_played,
+    added_days: num(String(r.added_days ?? "")),
     limit: num(String(r.limit ?? "")),
   });
   const save = async () => {
@@ -72,6 +74,11 @@ export function SmartEditor({ id, x, y, onClose }: { id: number | null; x: numbe
         {field("Keys", "keys", "8A, 9A", 120)}
         {field("Mixes with", "compatible_with", "e.g. 8A", 60)}
         {field("Rating ≥", "rating_min", "0–5", 60)}
+        {field("Added within", "added_days", "days", 60)}
+        <label className="sr-f">
+          <span>Never played</span>
+          <input type="checkbox" checked={!!r.never_played} onChange={(e) => set("never_played", e.target.checked)} />
+        </label>
         {field("At most", "limit", "songs (newest)", 100)}
       </div>
       <div className="sr-actions">

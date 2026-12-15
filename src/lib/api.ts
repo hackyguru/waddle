@@ -247,6 +247,8 @@ export type SmartRules = {
   keys?: string[];
   compatible_with?: string | null;
   rating_min?: number | null;
+  never_played?: boolean;
+  added_days?: number | null;
   limit?: number | null;
 };
 export type Playlist = { id: number; name: string; smart: SmartRules | null; tracks: number[] };

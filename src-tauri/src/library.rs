@@ -89,6 +89,10 @@ pub struct SmartRules {
     /// Keys that mix harmonically with this one (same, ±1, relative).
     pub compatible_with: Option<String>,
     pub rating_min: Option<u8>,
+    /// Only songs never played in a set.
+    pub never_played: bool,
+    /// Only songs added to the library in the last this-many days.
+    pub added_days: Option<u32>,
     /// Newest first, at most this many.
     pub limit: Option<usize>,
 }
@@ -125,6 +129,11 @@ impl SmartRules {
             && (self.keys.is_empty() || t.camelot.as_ref().is_some_and(|c| self.keys.iter().any(|k| k.eq_ignore_ascii_case(c))))
             && self.compatible_with.as_ref().is_none_or(|k| t.camelot.as_ref().is_some_and(|c| camelot_compatible(k, c)))
             && self.rating_min.is_none_or(|m| t.rating >= m)
+            && (!self.never_played || t.plays == 0)
+            && self.added_days.is_none_or(|d| {
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|x| x.as_secs() as i64).unwrap_or(0);
+                t.added.is_some_and(|a| now - a <= d as i64 * 86_400)
+            })
     }
 }
 

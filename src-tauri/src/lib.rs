@@ -1014,6 +1014,8 @@ pub fn run() {
                         let _ = c.lib.mark_played(id);
                     }
                     let _ = c.app.emit("library://changed", ());
+                    // "never played" smart playlists change too
+                    let _ = c.app.emit("playlists://changed", ());
                 }
                 std::thread::sleep(Duration::from_millis(33));
             })?;
