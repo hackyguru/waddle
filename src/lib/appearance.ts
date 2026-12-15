@@ -18,15 +18,29 @@ export const useAppearance = create<{ accent: string }>(() => {
   let a = "Violet";
   try {
     const v = localStorage.getItem(KEY);
-    if (v && ACCENTS[v]) a = v;
+    if (v && (ACCENTS[v] || /^#[0-9a-f]{6}$/i.test(v))) a = v;
   } catch {
     /* no storage: default accent */
   }
   return { accent: a };
 });
 
+/** A hex colour mixed toward white by t (0..1). */
+function lighten(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (sh: number) => Math.round(((n >> sh) & 255) + (255 - ((n >> sh) & 255)) * t);
+  return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** A preset's colours, or a custom "#rrggbb" with its lighter shades worked out. */
+export function accentColors(name: string): [string, string, string] {
+  if (ACCENTS[name]) return ACCENTS[name];
+  if (/^#[0-9a-f]{6}$/i.test(name)) return [name, lighten(name, 0.2), lighten(name, 0.45)];
+  return ACCENTS.Violet;
+}
+
 function apply(name: string) {
-  const [base, hi, text] = ACCENTS[name] ?? ACCENTS.Violet;
+  const [base, hi, text] = accentColors(name);
   const r = document.documentElement.style;
   r.setProperty("--accent", base);
   r.setProperty("--accent-hi", hi);

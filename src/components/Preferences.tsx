@@ -486,6 +486,13 @@ function Appearance() {
               onClick={() => useAppearance.setState({ accent: name })}
             />
           ))}
+          <label className={`accent-swatch custom ${accent.startsWith("#") ? "on" : ""}`} title="Your own colour" style={accent.startsWith("#") ? { background: accent } : undefined}>
+            <input
+              type="color"
+              value={accent.startsWith("#") ? accent : ACCENTS[accent]?.[0] ?? "#8b7cff"}
+              onChange={(e) => useAppearance.setState({ accent: e.target.value })}
+            />
+          </label>
         </div>
       </Row>
       <Row label="Big waveforms">
