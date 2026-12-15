@@ -6443,3 +6443,16 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .copy { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--dim2); font-family: var(--font, inherit); font-size: 11px; transition: background 0.12s, color 0.12s; }
 .copy.done { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .copy { font-family: -apple-system, system-ui, sans-serif; top: 8px; }
+
+/* a deck too tall for the window fades out at the bottom edge, so it reads as "scroll for more" */
+.decks > .deck::after {
+  content: "";
+  position: sticky;
+  bottom: -12px;
+  flex: none;
+  height: 24px;
+  margin: -10px -14px -24px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 85%);
+  pointer-events: none;
+  z-index: 3;
+}
