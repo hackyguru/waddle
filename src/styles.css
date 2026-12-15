@@ -6032,3 +6032,42 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   background: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 14px var(--accent);
 }
+
+/* ---- dragging: a frosted chip that names where it will land */
+.drag-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 360px;
+  padding: 5px 10px 5px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(30, 30, 36, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+}
+.drag-ghost img { width: 26px; height: 26px; border-radius: 6px; object-fit: cover; }
+.drag-ghost > svg { margin-left: 4px; color: var(--dim2); }
+.drag-ghost .dg-label { overflow: hidden; text-overflow: ellipsis; }
+.drag-ghost .dg-target { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); font-size: 11px; font-weight: 600; flex: none; }
+.drag-ghost.to-0 .dg-target { background: color-mix(in srgb, var(--a) 20%, transparent); color: var(--a); }
+.drag-ghost.to-1 .dg-target { background: color-mix(in srgb, var(--b) 20%, transparent); color: var(--b); }
+.deck.drop-over {
+  outline: 0;
+  background: color-mix(in srgb, var(--dc) 6%, var(--surface));
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dc) 70%, transparent), 0 0 30px color-mix(in srgb, var(--dc) 18%, transparent) !important;
+}
+.drop-hint {
+  border: 0;
+  border-radius: 12px;
+  background: rgba(30, 30, 36, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 26px rgba(0, 0, 0, 0.45);
+  padding: 7px 14px;
+}
+.drop-hint b { display: inline-flex; align-items: center; gap: 6px; }
+.drop-hint.hot { border: 0; background: color-mix(in srgb, var(--dc) 22%, rgba(30, 30, 36, 0.92)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 60%, transparent), 0 10px 26px rgba(0, 0, 0, 0.45); }
+.drop-hint.hot b { color: var(--text); }

@@ -3,7 +3,7 @@ import { Palette, usePalette } from "./components/Palette";
 import { useEffect, useState, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { api, toast, importMusic, useStore } from "./lib/api";
+import { api, toast, importMusic, useArtwork, usePlaylists, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
 import { Mixer } from "./components/Mixer";
@@ -27,21 +27,25 @@ function DragGhost() {
   const x = useDrag((s) => s.x);
   const y = useDrag((s) => s.y);
   const over = useDrag((s) => s.over);
+  const art = useArtwork(p?.kind === "track" ? p.id : undefined);
+  const pls = usePlaylists((s) => s.list);
   if (!p) return null;
   const [kind, d] = over?.split(":") ?? [];
-  const onDeck = kind === "deck" || kind === "queue";
+  const target =
+    kind === "deck" || kind === "queue"
+      ? `Deck ${Number(d) + 1}`
+      : kind === "pl"
+        ? (pls.find((x) => x.id === Number(d))?.name ?? "Playlist")
+        : null;
   return (
-    <div className="drag-ghost" style={{ left: x + 14, top: y + 10 }}>
-      <Icon name="note" size={12} /> {p.label}{" "}
-      <span className={over ? "ok" : "dim"}>
-        {onDeck ? (
-          <>
-            <Icon name="right" size={11} /> Deck {Number(d) + 1}
-          </>
-        ) : (
-          "drop on a deck"
-        )}
-      </span>
+    <div className={`drag-ghost ${target ? "has-target" : ""} ${kind === "deck" || kind === "queue" ? `to-${d}` : ""}`} style={{ left: x + 14, top: y + 10 }}>
+      {art ? <img src={art} alt="" /> : <Icon name="note" size={12} />}
+      <span className="dg-label">{p.label}</span>
+      {target && (
+        <span className="dg-target">
+          <Icon name="right" size={11} /> {target}
+        </span>
+      )}
     </div>
   );
 }
