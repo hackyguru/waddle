@@ -4,7 +4,7 @@ import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
-import { useLayout } from "../lib/layout";
+import { useLayout, useSetEnd } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
 import { TapTempo } from "./TapTempo";
 import { SongInfo } from "./SongInfo";
@@ -93,8 +93,13 @@ function SetFlow() {
 
 /** One search word: text anywhere, or "170-175" (BPM range), "174" (about that BPM), "4*" (rated 4+). */
 /** The plain words of a search (not ranges, ~keys or ratings), to highlight. */
+/** artist:"Name With Spaces" — songs by that artist (any part of the artist field). */
+const ARTIST_RE = /artist:"([^"]*)"?/gi;
+const artistsIn = (search: string) => [...search.matchAll(ARTIST_RE)].map((m) => m[1].trim().toLowerCase()).filter(Boolean);
+
 function plainWords(search: string): string[] {
   return search
+    .replace(ARTIST_RE, " ")
     .toLowerCase()
     .split(/\s+/)
     .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*|(is|key):\w+)$/.test(w));
@@ -486,7 +491,9 @@ export function Browser() {
     // one row per song: vocals-only / instrumental is a switch on the deck, not another track
     // (the AI's DnB-flip stems still play from its queues, they just don't clutter the crate)
     if (view === "collection") list = list.filter(([t]) => !stemPart(t));
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const artists = artistsIn(search);
+    const words = search.replace(ARTIST_RE, " ").toLowerCase().split(/\s+/).filter(Boolean);
+    if (artists.length) list = list.filter(([t]) => artists.every((a) => t.artist.toLowerCase().includes(a)));
     if (words.length) {
       const dupes = new Set<string>();
       if (words.some((w) => w.endsWith("is:dupe"))) {
@@ -792,7 +799,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nis:unrated · is:failed"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nartist:\"Name\"  by that artist\nis:unrated · is:failed"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
@@ -878,6 +885,7 @@ export function Browser() {
               const ids = [...new Set(useStore.getState().ui?.history ?? [])];
               const name = `Set ${new Date().toLocaleDateString([], { month: "short", day: "numeric" })}`;
               await api.historyClear();
+              useSetEnd.setState({ at: null });
               toast(
                 "New set",
                 ids.length > 1
@@ -886,7 +894,8 @@ export function Browser() {
                       run: () =>
                         api
                           .playlistCreate(name, { tracks: ids })
-                          .then((id) => toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) })),
+                          .then((id) => toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) }))
+                          .catch((e) => toast(String(e))),
                     }
                   : undefined,
                 8000,
@@ -1215,7 +1224,7 @@ export function Browser() {
                 {t.artist.trim() ? (
                   <button
                     onClick={run(() => {
-                      useStore.setState({ view: "collection", search: t.artist.trim() });
+                      useStore.setState({ view: "collection", search: `artist:"${t.artist.trim().replace(/"/g, "")}"` });
                       setMatch({ bpm: false, key: false });
                     })}
                   >

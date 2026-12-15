@@ -42,3 +42,14 @@ useLayout.subscribe((s) => {
     /* storage unavailable: the layout just isn't remembered */
   }
 });
+
+/** When the set should finish (unix seconds), if the DJ picked a time. */
+export const useSetEnd = create<{ at: number | null }>(() => ({ at: Number(localStorage.getItem("waddle.endAt")) || null }));
+useSetEnd.subscribe(({ at }) => {
+  try {
+    if (at) localStorage.setItem("waddle.endAt", String(at));
+    else localStorage.removeItem("waddle.endAt");
+  } catch {
+    /* not remembered */
+  }
+});

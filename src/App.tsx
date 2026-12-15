@@ -15,7 +15,7 @@ import { Preferences } from "./components/Preferences";
 import { Icon, Popover, pressable } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
 import { useDrag } from "./lib/drag";
-import { useLayout } from "./lib/layout";
+import { useLayout, useSetEnd } from "./lib/layout";
 import { AICursor, borrowedView } from "./components/AICursor";
 
 function MainBrowser() {
@@ -88,12 +88,8 @@ function Clock() {
     return h ? `${h}:${String(m).padStart(2, "0")}` : `${m}m`;
   };
   // an end time for the set: the AI DJ is asked to pace it to finish then
-  const [endAt, setEndAtRaw] = useState<number | null>(() => Number(localStorage.getItem("waddle.endAt")) || null);
-  const setEndAt = (v: number | null) => {
-    setEndAtRaw(v);
-    if (v) localStorage.setItem("waddle.endAt", String(v));
-    else localStorage.removeItem("waddle.endAt");
-  };
+  const endAt = useSetEnd((s) => s.at);
+  const setEndAt = (at: number | null) => useSetEnd.setState({ at });
   const [endMenu, setEndMenu] = useState<{ x: number; y: number } | null>(null);
   // a new set forgets the old end time
   useEffect(() => {
@@ -104,7 +100,8 @@ function Clock() {
     const at = Math.round(Date.now() / 1000 + mins * 60);
     setEndAt(at);
     setEndMenu(null);
-    if (useStore.getState().ui?.agent_available)
+    // only an AI set is told (asking with none running would start one)
+    if (useStore.getState().ui?.autopilot)
       api
         .aiBrief(`Finish the set by ${hhmm(at)} (about ${mins} minutes from now): pace it, peak around two-thirds of the way, then wind down so the last song ends close to ${hhmm(at)}.`)
         .catch((e) => toast(String(e)));
@@ -144,6 +141,7 @@ function Clock() {
               onClick={() => {
                 setEndAt(null);
                 setEndMenu(null);
+                if (useStore.getState().ui?.autopilot) api.aiBrief("No fixed end time any more — keep the set going.").catch((e) => toast(String(e)));
               }}
             >
               <Icon name="x" />

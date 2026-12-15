@@ -674,8 +674,9 @@ impl Core {
     pub fn audius_search(&self, query: &str, limit: usize) -> Result<Vec<crate::audius::AudiusTrack>> {
         // "trending" / "trending: house": what's hot on Audius this week
         let q = query.trim();
-        let mut res = match q.strip_prefix("trending").filter(|r| r.is_empty() || r.starts_with(':')) {
-            Some(rest) => crate::audius::trending(Some(rest.trim_start_matches(':').trim()), limit)?,
+        let rest = q.get(..8).filter(|p| p.eq_ignore_ascii_case("trending")).map(|_| &q[8..]);
+        let mut res = match rest.filter(|r| r.is_empty() || r.starts_with(':')) {
+            Some(rest) => crate::audius::trending(Some(&audius_genre(rest.trim_start_matches(':').trim())), limit)?,
             None => crate::audius::search(query, limit)?,
         };
         for t in &mut res {
@@ -2777,4 +2778,35 @@ fn recording_path(ext: &str) -> Result<PathBuf> {
     let dir = home.join("Music").join("Waddle").join("Recordings");
     std::fs::create_dir_all(&dir)?;
     Ok(dir.join(format!("Waddle mix {stamp}.{ext}")))
+}
+
+/// A typed genre as Audius names it ("dnb" → "Drum & Bass", "deep house" → "Deep House").
+fn audius_genre(g: &str) -> String {
+    let l = g.to_lowercase();
+    match l.as_str() {
+        "dnb" | "d&b" | "d & b" | "drum and bass" | "drum n bass" | "drum & bass" => "Drum & Bass".into(),
+        "hip hop" | "hip-hop" | "rap" => "Hip-Hop/Rap".into(),
+        "r&b" | "rnb" | "soul" => "R&B/Soul".into(),
+        "edm" => "Electronic".into(),
+        _ => l
+            .split(' ')
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut c = w.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+
+#[cfg(test)]
+mod audius_genre_tests {
+    #[test]
+    fn names() {
+        assert_eq!(super::audius_genre("dnb"), "Drum & Bass");
+        assert_eq!(super::audius_genre("deep house"), "Deep House");
+        assert_eq!(super::audius_genre("House"), "House");
+        assert_eq!(super::audius_genre(""), "");
+    }
 }
