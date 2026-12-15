@@ -236,6 +236,16 @@ export function Sidebar() {
     setRenaming(id);
   };
   const overQueue = useDropOver("aiq");
+  // after a big import, say when it's all been analyzed
+  const pending = ui?.library_pending ?? 0;
+  const peak = useRef(0);
+  useEffect(() => {
+    if (pending > peak.current) peak.current = pending;
+    else if (pending === 0 && peak.current >= 5) {
+      toast(`All ${nSongs(peak.current)} analyzed`);
+      peak.current = 0;
+    } else if (pending === 0) peak.current = 0;
+  }, [pending]);
   const items: [View, string, number | undefined][] = [
     ["collection", "Collection", total],
     ["queue", "AI Queue", ui?.queue.length],
