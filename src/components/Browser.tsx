@@ -14,6 +14,57 @@ type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "du
 
 const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
 
+/** The set's energy arc: what's been played, what's on, what's queued — one dot per song. */
+function SetFlow() {
+  const ui = useStore((s) => s.ui);
+  const byId = useStore((s) => s.byId);
+  if (!ui) return null;
+  const e = ui.engine;
+  const nowId = e.decks[e.master].track_id;
+  const past = ui.history.filter((id) => id !== nowId);
+  const ids = [...past, ...(nowId ? [nowId] : []), ...ui.queue.filter((id) => id !== nowId)];
+  const pts = ids.map((id) => byId.get(id)).filter((t): t is Track => !!t && t.energy != null);
+  if (pts.length < 2) return null;
+  const W = 1000;
+  const H = 56;
+  const x = (i: number) => 14 + (i * (W - 28)) / (pts.length - 1);
+  // scaled to this set's own range (at least 3 points tall) so the arc is readable
+  const es = pts.map((t) => t.energy!);
+  let lo = Math.min(...es) - 0.5;
+  let hi = Math.max(...es) + 0.5;
+  if (hi - lo < 3) {
+    const mid = (hi + lo) / 2;
+    lo = mid - 1.5;
+    hi = mid + 1.5;
+  }
+  const y = (v: number) => H - 8 - ((v - lo) / (hi - lo)) * (H - 18);
+  const nowAt = nowId ? pts.findIndex((t) => t.id === nowId) : -1;
+  const line = pts.map((t, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(t.energy!).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(pts.length - 1)},${H} L${x(0)},${H} Z`;
+  return (
+    <div className="set-flow" title="Energy across the set">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="sf-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--accent)" stopOpacity="0.35" />
+            <stop offset="1" stopColor="var(--accent)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill="url(#sf-fill)" />
+        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {pts.map((t, i) => (
+        <span
+          key={`${t.id}-${i}`}
+          className={`sf-dot ${i === nowAt ? "now" : nowAt >= 0 && i < nowAt ? "past" : ""}`}
+          style={{ left: `${(x(i) / W) * 100}%`, top: y(t.energy!) }}
+          title={`${t.title} · energy ${t.energy!.toFixed(1)} · ${t.bpm?.toFixed(0)} BPM`}
+        />
+      ))}
+    </div>
+  );
+}
+
 function Stars({ t }: { t: Track }) {
   const r = t.rating ?? 0;
   return (
@@ -409,6 +460,7 @@ export function Browser() {
           </ActBtn>
         )}
       </div>
+      {(view === "queue" || view === "history") && <SetFlow />}
       <div className="table">
         <div className="tr thead">
           <div className="th idx">#</div>
