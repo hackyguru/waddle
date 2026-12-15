@@ -6072,3 +6072,6 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .drop-hint.hot { border: 0; background: color-mix(in srgb, var(--dc) 22%, rgba(30, 30, 36, 0.92)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 60%, transparent), 0 10px 26px rgba(0, 0, 0, 0.45); }
 .drop-hint.hot b { color: var(--text); }
 .dq-art { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; flex: none; }
+.pal-ic.art { position: relative; background: none; overflow: visible; }
+.pal-ic img { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; }
+.pal-fit { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #16161a; }

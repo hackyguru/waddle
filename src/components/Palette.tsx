@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useStore } from "../lib/api";
+import { api, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -80,6 +80,17 @@ function score(hay: string, words: string[]) {
     s += i === 0 ? 3 : hay[i - 1] === " " ? 2 : 1;
   }
   return s;
+}
+
+/** A song's cover, or a note (sparkles when it's a suggestion that fits). */
+function PalArt({ id, fit }: { id: number; fit?: boolean }) {
+  const art = useArtwork(id);
+  return (
+    <span className={`pal-ic ${fit ? "ai" : ""} ${art ? "art" : ""}`} title={fit ? "Mixes with what's playing" : undefined}>
+      {art ? <img src={art} alt="" /> : <Icon name={fit ? "sparkles" : "note"} size={14} />}
+      {art && fit && <i className="pal-fit" />}
+    </span>
+  );
 }
 
 export function Palette() {
@@ -179,9 +190,7 @@ export function Palette() {
             >
               {it.kind === "track" ? (
                 <>
-                  <span className={`pal-ic ${it.fit ? "ai" : ""}`} title={it.fit ? "Mixes with what's playing" : undefined}>
-                    <Icon name={it.fit ? "sparkles" : "note"} size={14} />
-                  </span>
+                  <PalArt id={it.t.id} fit={it.fit} />
                   <span className="pal-main">
                     <span className="pal-title">{it.t.title}</span>
                     <span className="pal-sub">{it.t.artist}</span>
