@@ -330,6 +330,8 @@ export function Deck({ deck }: { deck: number }) {
   const playlists = usePlaylists((s) => s.list);
   const other = ui?.engine.decks[1 - deck];
   const canMix = !!d?.track_id && !!other?.playing && !tr;
+  // both decks loaded and running at the same tempo
+  const matched = !!d?.track_id && !!other?.track_id && d.bpm > 0 && other.bpm > 0 && Math.abs(d.bpm - other.bpm) < 0.05;
   // about to run out with nothing to follow it: no mix planned, nothing queued, other deck free
   const dry =
     !!d?.playing &&
@@ -469,7 +471,12 @@ export function Deck({ deck }: { deck: number }) {
           >
             <Icon name={d?.playing ? "pause" : "play"} size={15} />
           </button>
-          <button className="btn sync" disabled={!d?.track_id} onClick={() => api.deckSync(deck)} title={`SYNC — match tempo and beat to the other deck · key ${deck ? "L" : "S"}`}>
+          <button
+            className={`btn sync ${matched ? "matched" : ""}`}
+            disabled={!d?.track_id}
+            onClick={() => api.deckSync(deck)}
+            title={`${matched ? `Same tempo as deck ${2 - deck}. ` : ""}SYNC — match tempo and beat to the other deck · key ${deck ? "L" : "S"}`}
+          >
             Sync
           </button>
         </div>
