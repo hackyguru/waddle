@@ -245,5 +245,11 @@ async function drop(target: string, p: DragPayload) {
 /** Is a drag hovering this drop key (or, with prefix, any key starting with it)? */
 export function useDropOver(key: string, prefix = false) {
   // a dragged playlist only lights up other playlists
-  return useDrag((s) => s.p != null && (s.p.kind !== "plitem" || key.startsWith("pl:")) && s.over != null && (prefix ? s.over.startsWith(key) : s.over === key));
+  return useDrag(
+    (s) =>
+      s.p != null &&
+      (s.p.kind !== "plitem" || (key.startsWith("pl:") && s.over !== `pl:${s.p.id}`)) &&
+      s.over != null &&
+      (prefix ? s.over.startsWith(key) : s.over === key),
+  );
 }

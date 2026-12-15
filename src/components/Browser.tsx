@@ -558,7 +558,8 @@ export function Browser() {
     const st = useStore.getState();
     const e = st.ui?.engine;
     const m = e?.decks[e.master];
-    if (!m?.playing || !m.track_id) return undefined;
+    // the queue only moves on by itself during an AI set
+    if (!st.ui?.autopilot || !m?.playing || !m.track_id) return undefined;
     let secs = Math.max(0, (m.duration - livePos(e!.master)) / (m.rate || 1));
     for (const id of (queue ?? []).slice(0, at)) secs += st.byId.get(id)?.duration ?? 0;
     const when = new Date(Date.now() + secs * 1000);
@@ -720,10 +721,11 @@ export function Browser() {
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
-            e.stopPropagation();
             // first clears the search, then leaves the box (so the deck keys work again)
-            if (search) setSearch("");
-            else e.currentTarget.blur();
+            if (search) {
+              e.stopPropagation();
+              setSearch("");
+            } else e.currentTarget.blur();
           }}
         />
         {search && (
