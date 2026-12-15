@@ -556,6 +556,23 @@ export function Browser() {
           .catch((err) => toast(String(err)));
         return;
       }
+      // ⌫ in the AI Queue or a playlist: take the selected song(s) out
+      if ((e.key === "Backspace" || e.key === "Delete") && !inSearch && (view === "queue" || manualPl)) {
+        const gone = new Set(multi.length ? multi : cur >= 0 ? [rows[cur].id] : []);
+        if (!gone.size || e.repeat) return;
+        e.preventDefault();
+        const done = () => {
+          setMulti([]);
+          setSelected(null);
+        };
+        (view === "queue"
+          ? api.queueSet((queue ?? []).filter((id) => !gone.has(id)))
+          : api.playlistUpdate(pl!.id, { tracks: pl!.tracks.filter((id) => !gone.has(id)) })
+        )
+          .then(done)
+          .catch((err) => toast(String(err)));
+        return;
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
       if (e.key === "Enter" && el?.closest?.('button, a, [role="button"], [role="tab"]')) return;
       if (e.key === "Enter") {
