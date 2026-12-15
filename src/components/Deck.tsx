@@ -334,7 +334,7 @@ export function Deck({ deck }: { deck: number }) {
   const [mixMenu, setMixMenu] = useState<{ x: number; y: number } | null>(null);
   const [grid, setGrid] = useState<{ x: number; y: number } | null>(null);
   const [songMenu, setSongMenu] = useState<{ x: number; y: number } | null>(null);
-  const [info, setInfo] = useState<{ x: number; y: number } | null>(null);
+  const [info, setInfo] = useState<{ x: number; y: number; id: number } | null>(null);
   const playlists = usePlaylists((s) => s.list);
   const other = ui?.engine.decks[1 - deck];
   const canMix = !!d?.track_id && !!other?.playing && !tr;
@@ -626,7 +626,7 @@ export function Deck({ deck }: { deck: number }) {
             <button
               onClick={() => {
                 setSongMenu(null);
-                setInfo(songMenu);
+                setInfo({ ...songMenu, id: songIdOf(track) });
               }}
             >
               <Icon name="pencil" />
@@ -655,7 +655,7 @@ export function Deck({ deck }: { deck: number }) {
             ))}
         </Popover>
       )}
-      {info && track && byId.get(songIdOf(track)) && <SongInfo t={byId.get(songIdOf(track))!} x={info.x} y={info.y} onClose={() => setInfo(null)} />}
+      {info && byId.get(info.id) && <SongInfo key={info.id} t={byId.get(info.id)!} x={info.x} y={info.y} onClose={() => setInfo(null)} />}
       {grid && d?.track_id != null && <GridPanel deck={deck} x={grid.x} y={grid.y} onClose={() => setGrid(null)} />}
       {lyrics && <LyricsPanel deck={deck} x={lyrics.x} y={lyrics.y} onClose={() => setLyrics(null)} />}
     </div>

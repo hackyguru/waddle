@@ -594,7 +594,8 @@ export async function refreshLibrary() {
 export const IMPORT_EXTENSIONS = ["mp3", "m4a", "mp4", "m4v", "aac", "flac", "wav", "aif", "aiff", "ogg", "alac"];
 
 /** Import files and/or folders, with user feedback. */
-export async function importMusic(paths: string[]) {
+/** Import files / folders (playlist files become playlists). Resolves to how many songs were new. */
+export async function importMusic(paths: string[]): Promise<number> {
   // playlist files become playlists (their songs join the library too)
   const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
   paths = paths.filter((p) => !/\.m3u8?$/i.test(p));
@@ -610,14 +611,16 @@ export async function importMusic(paths: string[]) {
       toast(String(e));
     }
   }
-  if (!paths.length) return;
+  if (!paths.length) return 0;
   toast(paths.length === 1 ? "Importing…" : `Importing ${paths.length} items…`);
   try {
     const n = await api.importPaths(paths);
     toast(n === 0 ? "Nothing new to import (unsupported or already in your library)" : `Added ${n} track${n === 1 ? "" : "s"} — analyzing now`);
-    refreshLibrary();
+    await refreshLibrary();
+    return n;
   } catch (e) {
     toast(`Import failed: ${e}`);
+    return 0;
   }
 }
 

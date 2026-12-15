@@ -1,10 +1,10 @@
 import { KeysHelp, useDeckKeys } from "./components/Keys";
 import { Palette, usePalette } from "./components/Palette";
-import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, toast, importMusic, useArtwork, usePlaylists, useStore } from "./lib/api";
+import { api, toast, importMusic, IMPORT_EXTENSIONS, useArtwork, usePlaylists, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
 import { Mixer } from "./components/Mixer";
@@ -509,7 +509,8 @@ function ConnectModal() {
 
 /** Which deck a Finder drop is over (the webview reports device pixels). */
 function deckAt(pos: { x: number; y: number }): number | null {
-  const k = window.devicePixelRatio * useLayout.getState().zoom;
+  // macOS reports the drop point in window points (not device pixels), despite the type
+  const k = (/Mac/.test(navigator.userAgent) ? 1 : window.devicePixelRatio) * useLayout.getState().zoom;
   for (const el of document.elementsFromPoint(pos.x / k, pos.y / k)) {
     const d = (el as HTMLElement).closest?.("[data-drop^='deck:']")?.getAttribute("data-drop");
     if (d) return Number(d.split(":")[1]);
@@ -523,8 +524,10 @@ async function loadWhenReady(path: string, deck: number) {
   const t0 = Date.now();
   while (Date.now() - t0 < 120_000) {
     const t = useStore.getState().tracks.find((x) => x.path === path);
+    if (!t && Date.now() - t0 > 3000) return; // it didn't import (the toast said why)
     if (t?.status === "ok") return sendToDeck(deck, t.id, null, true);
-    if (t?.status === "error") return toast(`Couldn't analyze ${name}`);
+    // a failed song dropped again is analyzed again: give the refresh a moment first
+    if (t?.status === "error" && Date.now() - t0 > 3000) return toast(`Couldn't analyze ${name}`);
     await new Promise((r) => setTimeout(r, 600));
   }
   toast(`${name} is still being analyzed — load it from the library when it's ready`);
@@ -532,6 +535,8 @@ async function loadWhenReady(path: string, deck: number) {
 
 function DropZone() {
   const [over, setOver] = useState<false | "lib" | number>(false);
+  // only a single song can go onto a deck (several files, folders and playlists just import)
+  const oneSong = useRef(false);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let dead = false;
@@ -539,14 +544,16 @@ function DropZone() {
       .onDragDropEvent((e) => {
         const p = e.payload;
         // only real files from Finder (in-app drags don't use the native handler)
-        if (p.type === "enter") setOver(p.paths.length > 0 ? (p.paths.length === 1 ? (deckAt(p.position) ?? "lib") : "lib") : false);
-        else if (p.type === "over") setOver((o) => (o === false ? o : typeof o === "number" || o === "lib" ? (deckAt(p.position) ?? "lib") : o));
+        if (p.type === "enter") {
+          oneSong.current = p.paths.length === 1 && IMPORT_EXTENSIONS.includes(p.paths[0].split(".").pop()?.toLowerCase() ?? "");
+          setOver(p.paths.length > 0 ? ((oneSong.current ? deckAt(p.position) : null) ?? "lib") : false);
+        } else if (p.type === "over") setOver((o) => (o === false ? o : oneSong.current ? (deckAt(p.position) ?? "lib") : "lib"));
         else if (p.type === "leave") setOver(false);
         else if (p.type === "drop") {
           setOver(false);
           if (!p.paths.length) return;
           // one song dropped on a deck: import it and put it there
-          const deck = p.paths.length === 1 && !/\.m3u8?$/i.test(p.paths[0]) ? deckAt(p.position) : null;
+          const deck = oneSong.current ? deckAt(p.position) : null;
           importMusic(p.paths).then(() => deck != null && loadWhenReady(p.paths[0], deck));
         }
       })
