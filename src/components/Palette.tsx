@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
+import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, usePlaylists, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -160,7 +160,16 @@ export function Palette() {
 
   const items: Item[] = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const acts = ACTIONS.filter((a) => (a.when ? a.when() : true))
+    // playlists are places to go, found by name
+    const pls: Action[] = words.length
+      ? usePlaylists.getState().list.map((p) => ({
+          id: `pl:${p.id}`,
+          label: `Playlist: ${p.name}`,
+          icon: p.smart ? "sparkles" : "playlist",
+          run: () => (st().setView(`pl:${p.id}`), useLayout.setState({ lib: true })),
+        }))
+      : [];
+    const acts = [...ACTIONS, ...pls].filter((a) => (a.when ? a.when() : true))
       .map((a) => ({ a, s: words.length ? score(a.label.toLowerCase(), words) : 0 }))
       .filter((x) => x.s >= 0)
       .sort((x, y) => y.s - x.s)
