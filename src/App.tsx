@@ -199,6 +199,11 @@ function TopBar() {
       <div className="top-center">
         <div className="master-bpm">
           <span className="lbl">Master</span>
+          {master?.track_id && (
+            <span className={`m-deck d${ui!.engine.master}`} title={`Deck ${ui!.engine.master + 1} sets the tempo`}>
+              {ui!.engine.master + 1}
+            </span>
+          )}
           <span className="val">{master?.track_id && master.bpm > 0 ? master.bpm.toFixed(2) : "---.--"}</span>
           <span className="lbl">BPM</span>
         </div>

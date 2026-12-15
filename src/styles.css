@@ -6457,3 +6457,5 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   z-index: 3;
 }
 .count-len { color: var(--dim); }
+.master-bpm .m-deck { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; font-size: 10px; font-weight: 700; color: #0b0b0d; background: var(--a); }
+.master-bpm .m-deck.d1 { background: var(--b); }
