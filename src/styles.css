@@ -6268,3 +6268,19 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .prefs-side .side-item { justify-content: flex-start; align-items: center; gap: 9px; }
 .prefs-side .side-item svg { color: var(--dim); flex: none; }
 .prefs-side .side-item.on svg { color: var(--accent-text); }
+
+/* AI feed events: a dot in its own gutter, so wrapped lines line up with the text */
+.feed .ev:not(.error) { position: relative; padding-left: 13px; }
+.feed .ev:not(.error)::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.feed .ev.now::before { width: 5px; height: 5px; left: 1px; opacity: 1; background: var(--ok); }
+.feed .ev.now .ev-text::before { content: none; }
