@@ -449,7 +449,7 @@ export function Deck({ deck }: { deck: number }) {
             onPointerDown={() => api.deckCue(deck, true)}
             onPointerUp={() => api.deckCue(deck, false)}
             onPointerLeave={(e) => e.buttons && api.deckCue(deck, false)}
-            title="CUE — while playing: jump back to the cue point · while paused: set the cue here (hold to preview)"
+            title={`CUE — while playing: jump back to the cue point · while paused: set the cue here (hold to preview) · key ${deck ? "K" : "D"}`}
           >
             Cue
           </button>
@@ -457,12 +457,12 @@ export function Deck({ deck }: { deck: number }) {
             data-ai={`play:${deck}`}
             className={`btn play ${d?.playing ? "on" : ""} ${d?.starting ? "wait" : ""}`}
             disabled={!d?.track_id}
-            title={d?.playing ? "Pause" : "Play — if the other deck is playing, it comes in on its next bar, beat-matched"}
+            title={`${d?.playing ? "Pause" : "Play — if the other deck is playing, it comes in on its next bar, beat-matched"} · key ${deck ? "J" : "F"}`}
             onClick={() => (d?.playing || d?.starting ? api.pause(deck) : api.play(deck))}
           >
             <Icon name={d?.playing ? "pause" : "play"} size={15} />
           </button>
-          <button className="btn sync" disabled={!d?.track_id} onClick={() => api.deckSync(deck)} title="SYNC — match tempo and beat to the other deck">
+          <button className="btn sync" disabled={!d?.track_id} onClick={() => api.deckSync(deck)} title={`SYNC — match tempo and beat to the other deck · key ${deck ? "L" : "S"}`}>
             Sync
           </button>
         </div>
