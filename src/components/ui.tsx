@@ -239,3 +239,30 @@ export function Popover({ x, y, width = 300, onClose, children }: { x: number; y
     document.body,
   );
 }
+
+/** Text with the searched words marked. */
+export function Hl({ text, words }: { text: string; words: string[] }) {
+  if (!words.length || !text) return <>{text}</>;
+  const lower = text.toLowerCase();
+  const marks: [number, number][] = [];
+  for (const w of words) {
+    let i = lower.indexOf(w);
+    while (i >= 0) {
+      marks.push([i, i + w.length]);
+      i = lower.indexOf(w, i + w.length);
+    }
+  }
+  if (!marks.length) return <>{text}</>;
+  marks.sort((a, b) => a[0] - b[0]);
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const [a, b] of marks) {
+    if (b <= at) continue;
+    const s = Math.max(a, at);
+    if (s > at) out.push(text.slice(at, s));
+    out.push(<mark key={s}>{text.slice(s, b)}</mark>);
+    at = b;
+  }
+  out.push(text.slice(at));
+  return <>{out}</>;
+}

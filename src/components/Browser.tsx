@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
-import { ActBtn, Icon, Popover, pressable, type IconName } from "./ui";
+import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
@@ -96,33 +96,6 @@ function plainWords(search: string): string[] {
     .toLowerCase()
     .split(/\s+/)
     .filter((w) => w && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*)$/.test(w));
-}
-
-/** Text with the searched words marked. */
-function Hl({ text, words }: { text: string; words: string[] }) {
-  if (!words.length || !text) return <>{text}</>;
-  const lower = text.toLowerCase();
-  const marks: [number, number][] = [];
-  for (const w of words) {
-    let i = lower.indexOf(w);
-    while (i >= 0) {
-      marks.push([i, i + w.length]);
-      i = lower.indexOf(w, i + w.length);
-    }
-  }
-  if (!marks.length) return <>{text}</>;
-  marks.sort((a, b) => a[0] - b[0]);
-  const out: ReactNode[] = [];
-  let at = 0;
-  for (const [a, b] of marks) {
-    if (b <= at) continue;
-    const s = Math.max(a, at);
-    if (s > at) out.push(text.slice(at, s));
-    out.push(<mark key={s}>{text.slice(s, b)}</mark>);
-    at = b;
-  }
-  out.push(text.slice(at));
-  return <>{out}</>;
 }
 
 function wordMatches(w: string, t: Track, hay: string): boolean {

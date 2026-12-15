@@ -7,7 +7,7 @@ import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
 import { useSamplerOpen } from "./Sampler";
 import { useKeysHelp } from "./Keys";
-import { Icon, IconName } from "./ui";
+import { Hl, Icon, IconName } from "./ui";
 import { tracklist } from "../lib/tracklist";
 
 /** `deck`: opened from an empty deck, so songs go there. */
@@ -126,6 +126,7 @@ export function Palette() {
   const open = usePalette((s) => s.open);
   const tracks = useStore((s) => s.tracks);
   const [q, setQ] = useState("");
+  const qWords = useMemo(() => q.toLowerCase().split(/\s+/).filter(Boolean), [q]);
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
 
@@ -240,8 +241,12 @@ export function Palette() {
                 <>
                   <PalArt id={it.t.id} fit={it.fit} />
                   <span className="pal-main">
-                    <span className="pal-title">{it.t.title}</span>
-                    <span className="pal-sub">{it.t.artist}</span>
+                    <span className="pal-title">
+                      <Hl text={it.t.title} words={qWords} />
+                    </span>
+                    <span className="pal-sub">
+                      <Hl text={it.t.artist} words={qWords} />
+                    </span>
                   </span>
                   <span className="pal-meta">
                     {it.t.bpm ? it.t.bpm.toFixed(0) : ""}
@@ -260,7 +265,9 @@ export function Palette() {
                     <Icon name={it.a.icon} size={14} />
                   </span>
                   <span className="pal-main">
-                    <span className="pal-title">{it.a.label}</span>
+                    <span className="pal-title">
+                      <Hl text={it.a.label} words={qWords} />
+                    </span>
                   </span>
                   {it.a.keys && <kbd>{it.a.keys}</kbd>}
                 </>
