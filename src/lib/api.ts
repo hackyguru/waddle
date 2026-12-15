@@ -496,6 +496,15 @@ export function sectionLabels(sections: Section[]): string[] {
 // ------------------------------------------------------------------ store
 
 export type View = "collection" | "queue" | "history" | "audius" | `pl:${number}`;
+/** The library view from last time (playlists come back as the collection: they may be gone). */
+function savedView(): View {
+  try {
+    const v = localStorage.getItem("waddle.view");
+    return v === "queue" || v === "history" || v === "audius" ? v : "collection";
+  } catch {
+    return "collection";
+  }
+}
 
 type Store = {
   ui: UiState | null;
@@ -536,7 +545,7 @@ export const useStore = create<Store>((set) => ({
   tracks: [],
   byId: new Map(),
   log: [],
-  view: "collection",
+  view: savedView(),
   search: "",
   toast: null,
   showConnect: false,
@@ -556,6 +565,15 @@ export const useStore = create<Store>((set) => ({
   setToast: (toast) => set({ toast }),
   setShowConnect: (showConnect) => set({ showConnect }),
 }));
+// remember the library view for next time
+useStore.subscribe((s, prev) => {
+  if (s.view === prev.view) return;
+  try {
+    localStorage.setItem("waddle.view", s.view);
+  } catch {
+    /* not remembered */
+  }
+});
 
 export function toast(msg: string, action?: { label: string; run: () => void }, ms = 3500) {
   useStore.setState({ toast: msg, toastAction: action ?? null });

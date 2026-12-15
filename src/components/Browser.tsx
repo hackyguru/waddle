@@ -385,7 +385,21 @@ export function Browser() {
   }, [history, historyAt]);
   const playA = useStore((s) => s.ui?.engine.decks[0].track_id ?? null);
   const playB = useStore((s) => s.ui?.engine.decks[1].track_id ?? null);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("waddle.sort") ?? "null");
+      return v && typeof v.key === "string" && (v.dir === 1 || v.dir === -1) ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("waddle.sort", JSON.stringify(sort));
+    } catch {
+      /* not remembered */
+    }
+  }, [sort]);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(400);
   // re-measure when the window or the library pane resizes, or the list leaves a blank gap
