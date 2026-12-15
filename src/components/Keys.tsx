@@ -23,60 +23,91 @@ export const SHORTCUTS: [string, string][] = [
   ["?", "These shortcuts"],
 ];
 
+/** Text entry has the keyboard; sliders, checkboxes and buttons don't. */
 const typing = (el: EventTarget | null) => {
   const e = el as HTMLElement | null;
-  return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName));
+  if (!e) return false;
+  if (e.isContentEditable || e.tagName === "TEXTAREA" || e.tagName === "SELECT") return true;
+  return e.tagName === "INPUT" && !/^(range|checkbox|radio|button|submit|color)$/.test((e as HTMLInputElement).type);
 };
 const loaded = (n: number) => !!useStore.getState().ui?.engine.decks[n].track_id;
+/** Something else owns the keyboard: a dialog, menu, palette or the lyrics panel. */
+const overlayOpen = () => usePalette.getState().open || !!document.querySelector(".modal-bg, .stem-menu, .lyrics-panel, .pal-bg");
+
+// physical keys, so the home-row layout works on any keyboard language
+const DECK_KEYS: Record<string, [number, "play" | "cue" | "sync"]> = {
+  KeyF: [0, "play"],
+  KeyJ: [1, "play"],
+  KeyD: [0, "cue"],
+  KeyK: [1, "cue"],
+  KeyS: [0, "sync"],
+  KeyL: [1, "sync"],
+};
 
 export function useDeckKeys() {
   useEffect(() => {
     const held = new Set<number>();
+    const releaseAll = () => {
+      for (const n of held) api.deckCue(n, false).catch(() => {});
+      held.clear();
+    };
     const down = (e: KeyboardEvent) => {
+      // with ⌘ / Ctrl held macOS never sends the letter's keyup: let go of any held cue now
+      if (e.key === "Meta" || e.key === "Control") releaseAll();
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      // a dialog is open: its own keys win
-      if (usePalette.getState().open || document.querySelector(".modal-bg")) return;
-      const k = e.key.toLowerCase();
-      if (e.key === "?") {
-        e.preventDefault();
-        useKeysHelp.setState((s) => ({ open: !s.open }));
+      if (useKeysHelp.getState().open) {
+        if (e.key === "Escape" || e.key === "?") {
+          e.preventDefault();
+          useKeysHelp.setState({ open: false });
+        }
         return;
       }
-      if (e.key === "Escape" && useKeysHelp.getState().open) return useKeysHelp.setState({ open: false });
-      if (e.repeat) return;
-      const deck = { f: 0, j: 1, d: 0, k: 1, s: 0, l: 1 }[k];
-      if (k === "h") {
+      if (overlayOpen() || e.repeat) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        useKeysHelp.setState({ open: true });
+        return;
+      }
+      if (e.shiftKey) return;
+      if (e.code === "KeyH") {
         e.preventDefault();
         useLayout.setState((s) => ({ lib: !s.lib }));
         return;
       }
-      if (k === "t") {
+      if (e.code === "KeyT") {
         e.preventDefault();
         quickTransition();
         return;
       }
-      if (deck == null || !loaded(deck)) return;
+      const hit = DECK_KEYS[e.code];
+      if (!hit || !loaded(hit[0])) return;
+      const [deck, what] = hit;
       e.preventDefault();
-      if (k === "f" || k === "j") {
+      if (what === "play") {
         const d = useStore.getState().ui!.engine.decks[deck];
         (d.playing ? api.pause(deck) : api.play(deck)).catch(() => {});
-      } else if (k === "d" || k === "k") {
+      } else if (what === "cue") {
         held.add(deck);
         api.deckCue(deck, true).catch(() => {});
-      }
-      else api.deckSync(deck).catch(() => {});
+      } else api.deckSync(deck).catch(() => {});
     };
     const up = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
       // always release a held cue, even if focus moved into a text field meanwhile
-      const n = k === "d" ? 0 : k === "k" ? 1 : -1;
-      if (n >= 0 && held.delete(n)) api.deckCue(n, false).catch(() => {});
+      const hit = DECK_KEYS[e.code];
+      if (hit?.[1] === "cue" && held.delete(hit[0])) api.deckCue(hit[0], false).catch(() => {});
+      if (e.key === "Meta" || e.key === "Control") releaseAll();
     };
+    const hidden = () => document.hidden && releaseAll();
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", hidden);
+      releaseAll();
     };
   }, []);
 }

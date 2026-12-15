@@ -21,7 +21,11 @@ pub fn get(path: &str) -> Option<String> {
         return v.clone();
     }
     let v = if let Some(id) = path.strip_prefix("audius://") {
-        crate::audius::track(id).ok().and_then(|t| t.artwork)
+        match crate::audius::track(id) {
+            Ok(t) => t.artwork,
+            // offline or a hiccup: don't remember "no art", try again next time
+            Err(_) => return None,
+        }
     } else {
         embedded(path)
     };

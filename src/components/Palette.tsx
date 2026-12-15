@@ -102,9 +102,13 @@ export function Palette() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") {
         e.preventDefault();
+        if (e.repeat || (document.querySelector(".modal-bg") && !usePalette.getState().open)) return;
         usePalette.setState((s) => ({ open: !s.open, deck: undefined }));
+      } else if (e.key === "Escape" && usePalette.getState().open) {
+        // works even when focus left the input (clicked the palette's chrome)
+        usePalette.setState({ open: false });
       }
     };
     window.addEventListener("keydown", onKey);

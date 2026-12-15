@@ -150,11 +150,14 @@ function MatchRow() {
   if (!a.track_id || !b.track_id || !a.bpm || !b.bpm) return null;
   const ka = byId.get(a.track_id)?.camelot;
   const kb = byId.get(b.track_id)?.camelot;
-  const keyA = ka ? shiftCamelot(ka, Math.round(a.semis ?? 0)) : null;
-  const keyB = kb ? shiftCamelot(kb, Math.round(b.semis ?? 0)) : null;
+  // what you hear: key shift, plus the pitch a tempo change drags along when key lock is off
+  const heard = (d: typeof a) => (d.semis ? d.semis : d.keylock ? 0 : 12 * Math.log2(d.rate || 1));
+  const keyA = ka ? shiftCamelot(ka, Math.round(heard(a))) : null;
+  const keyB = kb ? shiftCamelot(kb, Math.round(heard(b))) : null;
   const inKey = keyA && keyB ? camelotCompatible(keyA, keyB) : null;
-  const ea = a.bpm * (a.rate || 1);
-  const eb = b.bpm * (b.rate || 1);
+  // status bpm already includes the tempo change
+  const ea = a.bpm;
+  const eb = b.bpm;
   // half / double time counts as the same groove
   const ratio = [eb, eb * 2, eb / 2].reduce((best, x) => (Math.abs(x / ea - 1) < Math.abs(best / ea - 1) ? x : best));
   const gap = (ratio / ea - 1) * 100;
@@ -162,12 +165,12 @@ function MatchRow() {
   // the deck to change is the one that isn't leading the mix
   const inDeck = 1 - e.master;
   const fixKey = async () => {
-    const [kIn, kMaster, semis] = inDeck ? [kb, keyA, b.semis ?? 0] : [ka, keyB, a.semis ?? 0];
+    const [kIn, kMaster, semis] = inDeck ? [kb, keyA, heard(b)] : [ka, keyB, heard(a)];
     if (!kIn || !kMaster) return;
     // the smallest extra transpose that lands in key (±3 semitones at most)
     const step = [1, -1, 2, -2, 3, -3].find((x) => camelotCompatible(shiftCamelot(kIn, Math.round(semis) + x), kMaster));
     if (step == null) return toast("No key shift within 3 semitones fits");
-    for (let i = 0; i < Math.abs(step); i++) await api.deckPerf(inDeck, step > 0 ? "key_up" : "key_down");
+    await api.deckPerf(inDeck, "key_shift", Math.round(semis) + step);
     toast(`Deck ${inDeck + 1} shifted ${step > 0 ? "+" : ""}${step} semitone${Math.abs(step) > 1 ? "s" : ""} — now in key`);
   };
   return (

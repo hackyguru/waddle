@@ -691,7 +691,7 @@ export function useArtwork(id: number | null | undefined): string | null {
         api
           .getArtwork(id)
           .then((u) => void artCache.set(id, u))
-          .catch(() => void artCache.set(id, null))
+          .catch(() => {}) // not cached: the next mount asks again
           .finally(() => artPending.delete(id)),
       );
     artPending.get(id)!.then(() => live && bump((n) => n + 1));
