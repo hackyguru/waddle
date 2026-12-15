@@ -855,7 +855,7 @@ export function Browser() {
               ) : view === "history" ? (
                 <div>Nothing played yet</div>
               ) : pl && !pl.smart && !pl.tracks.length ? (
-                <div>Empty playlist · drag songs here</div>
+                <div>Empty playlist</div>
               ) : pl?.smart ? (
                 <div>No matches</div>
               ) : (
