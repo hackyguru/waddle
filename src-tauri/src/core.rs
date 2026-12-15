@@ -227,12 +227,23 @@ pub struct Glide {
     dur: Duration,
 }
 
+impl DjState {
+    /// A song started playing: into the history, with the time it began.
+    pub fn played(&mut self, id: i64) {
+        self.history.push(id);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        self.history_at.push(now);
+    }
+}
+
 #[derive(Default)]
 pub struct DjState {
     pub autopilot: bool,
     pub brief: Option<String>,
     pub queue: VecDeque<i64>,
     pub history: Vec<i64>,
+    /// when each history entry started (unix seconds), for timestamped tracklists
+    pub history_at: Vec<f64>,
     pub plans: HashMap<(i64, i64), (TransitionPlan, u64)>,
     pub plan_rev: u64,
     pub armed: Option<ArmedInfo>,
@@ -325,6 +336,7 @@ pub struct UiState {
     pub brief: Option<String>,
     pub queue: Vec<i64>,
     pub history: Vec<i64>,
+    pub history_at: Vec<f64>,
     pub armed: Option<ArmedInfo>,
     pub agent_running: bool,
     pub agent_available: bool,
@@ -405,6 +417,7 @@ impl Core {
             brief: dj.brief.clone(),
             queue: dj.queue.iter().copied().collect(),
             history: dj.history.clone(),
+            history_at: dj.history_at.clone(),
             armed: dj.armed.clone(),
             agent_running: dj.agent_running,
             agent_available: self.claude.lock().is_some(),
@@ -888,7 +901,7 @@ impl Core {
                 if ds.item != 0 && dj.deck_now[i].as_ref().map(|x| x.uid) != Some(ds.item) {
                     if let Some(p) = dj.deck_queues[i].iter().position(|x| x.uid == ds.item) {
                         let it = dj.deck_queues[i].remove(p);
-                        dj.history.push(it.track_id);
+                        dj.played(it.track_id);
                         dj.deck_now[i] = Some(it.clone());
                         started = Some(it);
                     }
@@ -2465,7 +2478,7 @@ impl Core {
                     if let Some(i) = dj.queue.iter().position(|x| *x == a.to) {
                         dj.queue.remove(i);
                     }
-                    dj.history.push(a.to);
+                    dj.played(a.to);
                     Some(a.to)
                 }
                 _ => None,
@@ -2510,7 +2523,7 @@ impl Core {
                             {
                                 let mut dj = self.dj.lock();
                                 dj.queue.pop_front();
-                                dj.history.push(first);
+                                dj.played(first);
                                 dj.start_requested = false;
                                 dj.autopilot = true;
                                 dj.set_bpm = bpm;

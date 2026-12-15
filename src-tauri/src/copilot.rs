@@ -280,7 +280,7 @@ impl Core {
             if let Some(id) = track {
                 dj.queue.retain(|x| *x != id);
                 if dj.history.last() != Some(&id) {
-                    dj.history.push(id);
+                    dj.played(id);
                 }
             }
         }

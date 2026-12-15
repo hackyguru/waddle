@@ -14,6 +14,22 @@ type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "du
 
 const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
 
+/** The played songs as text: "00:00 Artist – Title" from the set's start (chapter-style),
+ *  or a numbered list when there are no start times or the list is filtered. */
+function tracklist(rows: Track[], at: number[] | undefined, filtered: unknown): string {
+  const name = (t: Track) => `${t.artist ? `${t.artist} – ` : ""}${t.title}`;
+  if (!at || at.length !== rows.length || filtered) return rows.map((t, i) => `${i + 1}. ${name(t)}`).join("\n");
+  const t0 = at[0];
+  const stamp = (s: number) => {
+    const x = Math.max(0, Math.round(s - t0));
+    const h = Math.floor(x / 3600);
+    const m = Math.floor((x % 3600) / 60);
+    const ss = String(x % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${String(m).padStart(2, "0")}:${ss}`;
+  };
+  return rows.map((t, i) => `${stamp(at[i])} ${name(t)}`).join("\n");
+}
+
 /** The set's energy arc: what's been played, what's on, what's queued — one dot per song. */
 function SetFlow() {
   const ui = useStore((s) => s.ui);
@@ -464,7 +480,7 @@ export function Browser() {
           <ActBtn
             className="chip"
             title="Copy the set's tracklist"
-            onRun={() => navigator.clipboard.writeText(rows.map((t, i) => `${i + 1}. ${t.artist ? `${t.artist} – ` : ""}${t.title}`).join("\n"))}
+            onRun={() => navigator.clipboard.writeText(tracklist(rows, useStore.getState().ui?.history_at, search || match.bpm || match.key))}
           >
             <Icon name="copy" size={12} /> Copy
           </ActBtn>

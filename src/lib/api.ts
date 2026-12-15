@@ -189,6 +189,8 @@ export type UiState = {
   brief: string | null;
   queue: number[];
   history: number[];
+  /** unix seconds each history entry started */
+  history_at?: number[];
   armed: ArmedInfo | null;
   agent_running: boolean;
   agent_available: boolean;
