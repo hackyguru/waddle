@@ -95,11 +95,18 @@ function Knob({
 function Meter({ level }: { level: number }) {
   const segs = 14;
   const lit = Math.round(Math.min(1, level) * segs);
+  // peak hold: the highest segment stays lit for a moment, then falls a segment at a time
+  const peak = useRef({ v: 0, t: 0 });
+  const now = performance.now();
+  // silence clears it at once (updates may stop while nothing plays, so it can't wait to fall)
+  if (lit >= peak.current.v || level <= 0) peak.current = { v: lit, t: now };
+  else if (now - peak.current.t > 900) peak.current = { v: Math.max(lit, peak.current.v - 1), t: now - 820 };
+  const hold = peak.current.v - 1;
   return (
     <div className="meter">
       {Array.from({ length: segs }, (_, i) => {
         const idx = segs - 1 - i;
-        const on = idx < lit;
+        const on = idx < lit || (idx === hold && hold >= 0);
         const color = idx >= segs - 2 ? "#f87171" : idx >= segs - 5 ? "#fbbf24" : "#34d399";
         return <div key={i} className="seg" style={{ background: on ? color : "#1f1f25" }} />;
       })}
