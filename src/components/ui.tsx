@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent as RKeyboardEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -115,6 +115,21 @@ export type IconName = keyof typeof ICONS;
 
 /** Filled where a solid shape reads better (transport buttons, stars, status dots). */
 const FILLED: Partial<Record<IconName, true>> = { play: true, pause: true, stop: true };
+
+/** Props that make a div act like a button for the keyboard: focusable, Enter / Space press it. */
+export function pressable(onPress: () => void, role: "button" | "tab" = "button") {
+  return {
+    role,
+    tabIndex: 0,
+    onKeyDown: (e: RKeyboardEvent) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        onPress();
+      }
+    },
+  };
+}
 
 export function Icon({ name, size = 14, filled, className }: { name: IconName; size?: number; filled?: boolean; className?: string }) {
   const C = ICONS[name];

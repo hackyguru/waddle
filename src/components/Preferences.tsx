@@ -4,7 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
 import { useLayout } from "../lib/layout";
-import { Icon, type IconName } from "./ui";
+import { Icon, pressable, type IconName } from "./ui";
 import { api, ControllerStatus, DeviceInfo, MidiAction, Settings, toast, useStore } from "../lib/api";
 
 type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "look" | "about";
@@ -138,7 +138,7 @@ export function Preferences() {
               ["about", "About", "info"],
             ] as [Tab, string, IconName][]
           ).map(([t, l, ic]) => (
-            <div key={t} className={`side-item ${tab === t ? "on" : ""}`} onClick={() => setTab(t)}>
+            <div key={t} className={`side-item ${tab === t ? "on" : ""}`} onClick={() => setTab(t)} {...pressable(() => setTab(t), "tab")} aria-selected={tab === t}>
               <Icon name={ic} size={14} />
               {l}
             </div>

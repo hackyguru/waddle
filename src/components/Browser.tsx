@@ -5,7 +5,7 @@ import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
-import { ActBtn, Icon, Popover } from "./ui";
+import { ActBtn, Icon, Popover, pressable } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
@@ -146,6 +146,7 @@ function PlaylistItem({ id, name, n, smart, on, onMenu }: { id: number; name: st
       data-ai={`view:pl:${id}`}
       className={`side-item pl ${on ? "on" : ""} ${over ? "drop-over" : ""}`}
       onClick={() => useStore.getState().setView(`pl:${id}`)}
+      {...pressable(() => useStore.getState().setView(`pl:${id}`))}
       onContextMenu={(e) => {
         e.preventDefault();
         onMenu(e.clientX, e.clientY);
@@ -212,6 +213,7 @@ export function Sidebar() {
           data-drop={v === "queue" ? "aiq" : undefined}
           className={`side-item ${view === v ? "on" : ""} ${v === "queue" && overQueue ? "drop-over" : ""}`}
           onClick={() => setView(v)}
+          {...pressable(() => setView(v))}
         >
           <span className="side-label">
             <Icon name={SIDE_ICONS[v as keyof typeof SIDE_ICONS] ?? "folder"} size={13} />
@@ -517,7 +519,7 @@ export function Browser() {
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
-      if (el?.tagName === "BUTTON" && e.key === "Enter") return;
+      if (e.key === "Enter" && el?.closest?.('button, a, [role="button"], [role="tab"]')) return;
       if (e.key === "Enter") {
         if (cur < 0 || e.repeat) return;
         e.preventDefault();
