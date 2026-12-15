@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, usePlaylists, useStore } from "../lib/api";
+import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, nSongs, toast, Track, useArtwork, usePlaylists, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -64,7 +64,7 @@ const ACTIONS: Action[] = [
       const { ui, byId } = st();
       const rows = (ui?.history ?? []).map((id) => byId.get(id)).filter((t): t is Track => !!t);
       const at = ui?.history_at?.length === ui?.history.length ? ui?.history_at : undefined;
-      return navigator.clipboard.writeText(tracklist(rows, at, false)).then(() => toast(`Copied ${rows.length} songs`));
+      return navigator.clipboard.writeText(tracklist(rows, at, false)).then(() => toast(`Copied ${nSongs(rows.length)}`));
     },
   },
   {

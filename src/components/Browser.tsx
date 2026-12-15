@@ -8,7 +8,7 @@ import { useLayout, useSetEnd } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
 import { TapTempo } from "./TapTempo";
 import { SongInfo } from "./SongInfo";
-import { api, bpmClose, camelotCompatible, hardMix, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, hardMix, nSongs, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -867,7 +867,7 @@ export function Browser() {
               // the whole set, each song once, in the order it was first played (not the filtered view)
               const ids = [...new Set(useStore.getState().ui?.history ?? [])];
               const id = await api.playlistCreate(name, { tracks: ids });
-              toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
+              toast(`Saved “${name}” · ${nSongs(ids.length)}`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
             }}
           >
             <Icon name="queueAdd" size={12} />
@@ -894,7 +894,7 @@ export function Browser() {
                       run: () =>
                         api
                           .playlistCreate(name, { tracks: ids })
-                          .then((id) => toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) }))
+                          .then((id) => toast(`Saved “${name}” · ${nSongs(ids.length)}`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) }))
                           .catch((e) => toast(String(e))),
                     }
                   : undefined,

@@ -815,3 +815,6 @@ export function hardMix(a: Track, b: Track): string | null {
   const why = [gap > 8 && `${Math.round(gap)}% tempo gap`, clash && `${a.camelot} → ${b.camelot} keys clash`].filter(Boolean);
   return gap > 8 || (clash && gap > 3) ? why.join(", ") : null;
 }
+
+/** "1 song" / "3 songs". */
+export const nSongs = (n: number) => `${n} song${n === 1 ? "" : "s"}`;
