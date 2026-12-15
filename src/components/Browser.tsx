@@ -149,12 +149,13 @@ function ConfirmChip({ icon, label, ask, title, run }: { icon: IconName; label: 
 }
 
 /** Stars for a song, shown straight away and saved in the background. */
-function rate(id: number, v: number) {
+function rate(id: number | number[], v: number) {
+  const ids = new Set(Array.isArray(id) ? id : [id]);
   useStore.setState((s) => {
-    const tracks = s.tracks.map((x) => (x.id === id ? { ...x, rating: v } : x));
+    const tracks = s.tracks.map((x) => (ids.has(x.id) ? { ...x, rating: v } : x));
     return { tracks, byId: new Map(tracks.map((x) => [x.id, x])) };
   });
-  api.setRating(id, v).catch((er) => toast(String(er)));
+  Promise.all([...ids].map((i) => api.setRating(i, v))).catch((er) => toast(String(er)));
 }
 
 function Stars({ t }: { t: Track }) {
@@ -643,9 +644,12 @@ export function Browser() {
         return;
       }
       if (digit) {
-        if (e.shiftKey || e.repeat || inSearch || cur < 0) return;
+        if (e.shiftKey || e.repeat || inSearch || (cur < 0 && !multi.length)) return;
         e.preventDefault();
-        rate(rows[cur].id, Number(digit[1]));
+        if (multi.length) {
+          rate(multi, Number(digit[1]));
+          toast(digit[1] === "0" ? `Cleared ${multi.length} ratings` : `Rated ${multi.length} songs ${"★".repeat(Number(digit[1]))}`);
+        } else rate(rows[cur].id, Number(digit[1]));
         return;
       }
       // Q: the selected song(s) go to the AI queue
