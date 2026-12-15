@@ -293,6 +293,21 @@ export function AIPanel() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              // ↑ in an empty box brings back the last thing you asked, to tweak and resend
+              if (e.key === "ArrowUp" && !text) {
+                const last = [...log].reverse().find((x) => x.kind === "you");
+                if (last) {
+                  e.preventDefault();
+                  setText(last.text);
+                  const t = e.currentTarget;
+                  requestAnimationFrame(() => {
+                    t.style.height = "auto";
+                    t.style.height = `${Math.min(t.scrollHeight, 96)}px`;
+                    t.setSelectionRange(t.value.length, t.value.length);
+                  });
+                }
+                return;
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit(text);
