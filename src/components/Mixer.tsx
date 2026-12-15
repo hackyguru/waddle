@@ -76,7 +76,23 @@ function Knob({
         onChange(Math.max(min, Math.min(max, drag.current.v + dv)));
       }}
       onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
       onDoubleClick={() => onChange(def)}
+      // a trackpad / wheel turns it too, and the arrow keys when it has focus
+      onWheel={(e) => onChange(Math.max(min, Math.min(max, value - (e.deltaY / 600) * (max - min))))}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={Math.round(value * 100) / 100}
+      onKeyDown={(e) => {
+        const step = (max - min) * (e.shiftKey ? 0.01 : 0.05);
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") onChange(Math.min(max, value + step));
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") onChange(Math.max(min, value - step));
+        else return;
+        e.preventDefault();
+      }}
       title={`${label} (double-click to reset)`}
     >
       <svg width="40" height="40" viewBox="0 0 40 40">
