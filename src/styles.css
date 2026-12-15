@@ -6456,3 +6456,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   pointer-events: none;
   z-index: 3;
 }
+.count-len { color: var(--dim); }

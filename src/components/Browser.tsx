@@ -19,6 +19,16 @@ type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "du
 const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
 
 /** The set's energy arc: what's been played, what's on, what's queued — one dot per song. */
+/** How long a list plays end to end: "1 h 12 min" (or "Plays for 1 h 12 min" as a tooltip). */
+function totalLen(rows: Track[], short = false) {
+  const s = rows.reduce((a, t) => a + (t.duration || 0), 0);
+  if (!s) return undefined;
+  const h = Math.floor(s / 3600);
+  const m = Math.round((s % 3600) / 60);
+  const txt = h ? `${h} h ${m} min` : `${Math.max(1, m)} min`;
+  return short ? txt : `Plays for ${txt}`;
+}
+
 function SetFlow() {
   const ui = useStore((s) => s.ui);
   const byId = useStore((s) => s.byId);
@@ -603,7 +613,7 @@ export function Browser() {
             <span className="chip-lbl">Hide played</span>
           </button>
         )}
-        <div className="browser-count">
+        <div className="browser-count" title={totalLen(rows)}>
           {pl && (
             <b className="pl-title">
               {pl.smart && <Icon name="sparkles" size={12} />}
@@ -611,6 +621,7 @@ export function Browser() {
             </b>
           )}
           {rows.length} tracks
+          {view !== "collection" && rows.length > 1 && <span className="count-len"> · {totalLen(rows, true)}</span>}
         </div>
         {view === "history" && rows.length > 0 && (
           <ActBtn
