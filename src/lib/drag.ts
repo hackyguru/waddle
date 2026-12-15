@@ -168,6 +168,18 @@ async function drop(target: string, p: DragPayload) {
   const [kind, d, i] = target.split(":");
   if (p.kind === "plitem") {
     // a playlist dropped on another in the sidebar: it moves there
+    // a playlist dropped on AI Queue in the sidebar: its songs join the queue
+    if (kind === "aiq" && d == null) {
+      const pl = usePlaylists.getState().list.find((x) => x.id === p.id);
+      if (!pl?.tracks.length) return;
+      const inQ = new Set(useStore.getState().ui?.queue ?? []);
+      const add = [...new Set(pl.tracks)].filter((id) => !inQ.has(id));
+      if (!add.length) return toast(`“${pl.name}” is already in the AI queue`);
+      return api
+        .queueAdd(add)
+        .then(() => toast(`Added ${add.length === 1 ? "1 song" : `${add.length} songs`} from “${pl.name}” to the AI queue`))
+        .catch((e) => toast(String(e)));
+    }
     if (kind !== "pl" || i != null || Number(d) === p.id) return;
     const ids = usePlaylists.getState().list.map((x) => x.id).filter((x) => x !== p.id);
     const to = ids.indexOf(Number(d));
@@ -254,7 +266,7 @@ export function useDropOver(key: string, prefix = false) {
   return useDrag(
     (s) =>
       s.p != null &&
-      (s.p.kind !== "plitem" || (key.startsWith("pl:") && s.over !== `pl:${s.p.id}`)) &&
+      (s.p.kind !== "plitem" || key === "aiq" || (key.startsWith("pl:") && s.over !== `pl:${s.p.id}`)) &&
       s.over != null &&
       (prefix ? s.over.startsWith(key) : s.over === key),
   );

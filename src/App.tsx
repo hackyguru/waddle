@@ -42,8 +42,8 @@ function DragGhost() {
   const pls = usePlaylists((s) => s.list);
   if (!p) return null;
   const [kind, d, i] = over?.split(":") ?? [];
-  // a dragged playlist only lands on another playlist in the sidebar
-  const target = p.kind === "plitem" && (kind !== "pl" || i != null || Number(d) === p.id) ? null :
+  // a dragged playlist lands on another playlist in the sidebar, or on AI Queue (its songs join)
+  const target = p.kind === "plitem" && !(kind === "aiq" && d == null) && (kind !== "pl" || i != null || Number(d) === p.id) ? null :
     kind === "deck" || kind === "queue"
       ? `Deck ${Number(d) + 1}`
       : kind === "pl"
