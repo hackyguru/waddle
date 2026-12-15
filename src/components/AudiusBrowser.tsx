@@ -5,6 +5,9 @@ import { beginDrag, sendToDeck } from "../lib/drag";
 import { Icon } from "./ui";
 
 /** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, a segment. */
+/** One-tap starting points for browsing. */
+const GENRES = ["liquid dnb", "deep house", "techno", "melodic house", "dubstep", "lo-fi", "garage", "afro house", "disco", "trance", "jungle", "hip hop"];
+
 export function AudiusBrowser() {
   const q = useStore((s) => s.audiusQuery);
   const results = useStore((s) => s.audiusResults);
@@ -42,7 +45,7 @@ export function AudiusBrowser() {
           data-ai="audius-search"
           className="search"
           autoFocus
-          placeholder="Search Audius — free streams from independent artists (e.g. liquid dnb, deep house, an artist)…"
+          placeholder="Search Audius"
           value={q}
           onChange={(e) => searchAudius(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && searchAudius(q, true)}
@@ -63,7 +66,13 @@ export function AudiusBrowser() {
           {!loading && shownFor && results.length === 0 && <div className="empty">No results</div>}
           {!shownFor && !loading && (
             <div className="empty">
-              <div className="empty-title">Search Audius</div>
+              <div className="genre-chips">
+                {GENRES.map((g) => (
+                  <button key={g} className="genre-chip" onClick={() => searchAudius(g, true)}>
+                    {g}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {results.map((t) => {
