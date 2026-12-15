@@ -6769,3 +6769,18 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .wave-zoom button.on { background: var(--amber); border-color: var(--amber); color: #111; }
 .mix-point-title small { max-width: 250px; overflow: hidden; text-overflow: ellipsis; }
 .mix-cancel { display: inline-grid; place-items: center; padding: 3px 5px; }
+/* short panel: the next-mix card gives way (its notes first) so the message box is never cut off */
+.ai-panel > .next-card { flex: 0 1 auto; min-height: 52px; overflow: hidden; }
+/* the bottom-row panel on a small window: next mix on one line, so the latest message stays readable */
+.lower > .ai-panel { container: aipanel / size; }
+@container aipanel (max-height: 300px) {
+  .next-card { display: flex; align-items: center; gap: 8px; min-height: 28px !important; margin: 4px 10px 0; padding: 4px 10px; }
+  .next-card .next-label { flex: none; white-space: nowrap; }
+  .next-card .next-track { flex: 1; min-width: 0; margin: 0; font-size: 12px; }
+  .next-card .next-plan, .next-card .next-notes { display: none; }
+  .next-card .next-label .mix-count { margin-left: 0; }
+  .feed { padding: 6px 12px; }
+  .composer { padding: 6px 10px 8px; }
+  .composer .quick { margin-bottom: 4px; }
+}
+@container aipanel (max-height: 460px) { .next-card .next-notes { display: none; } }

@@ -8,7 +8,7 @@ import { useLayout, useSetEnd } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
 import { TapTempo } from "./TapTempo";
 import { SongInfo } from "./SongInfo";
-import { api, bpmClose, camelotCompatible, hardMix, nSongs, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, hardMix, nSongs, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, refreshLibrary, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -245,15 +245,32 @@ export function Sidebar() {
     setRenaming(id);
   };
   const overQueue = useDropOver("aiq");
-  // after a big import, say when it's all been analyzed
+  // after a big import, say when it's done, and how many songs couldn't be analyzed
   const pending = ui?.library_pending ?? 0;
+  const tracks = useStore((s) => s.tracks);
   const peak = useRef(0);
+  const batch = useRef(new Set<number>());
   useEffect(() => {
-    if (pending > peak.current) peak.current = pending;
-    else if (pending === 0 && peak.current >= 5) {
-      toast(`All ${nSongs(peak.current)} analyzed`);
-      peak.current = 0;
-    } else if (pending === 0) peak.current = 0;
+    if (pending > 0) for (const t of tracks) if (t.status !== "ok" && t.status !== "error") batch.current.add(t.id);
+  }, [pending, tracks]);
+  useEffect(() => {
+    if (pending > 0) {
+      peak.current = Math.max(peak.current, pending);
+      return;
+    }
+    const n = peak.current;
+    const ids = batch.current;
+    peak.current = 0;
+    batch.current = new Set();
+    if (n < 5) return;
+    // the list can be a moment behind the count: read it fresh before saying how it went
+    refreshLibrary()
+      .catch(() => {})
+      .then(() => {
+        const failed = useStore.getState().tracks.filter((t) => ids.has(t.id) && t.status === "error").length;
+        if (!failed) return toast(`All ${nSongs(n)} analyzed`);
+        toast(`Analysis finished · ${nSongs(failed)} failed`, { label: "Show", run: () => useStore.setState({ view: "collection", search: "is:failed" }) }, 8000);
+      });
   }, [pending]);
   const items: [View, string, number | undefined][] = [
     ["collection", "Collection", total],

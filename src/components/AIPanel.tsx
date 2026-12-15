@@ -328,7 +328,7 @@ export function AIPanel() {
       )}
 
       {armed && !ui?.following && (
-        <div className="next-card">
+        <div className="next-card" title={armed.notes || undefined}>
           <div className="next-label">
             <span>Next mix</span>
             <span className="next-src">{armed.source === "auto" ? "auto" : "AI"}</span>
