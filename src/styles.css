@@ -6697,3 +6697,5 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 }
 .si-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
 .stem-menu .si-actions .chip { width: auto; padding: 3px 10px; }
+/* focus mode: the channel faders take the extra height too */
+.decks.fill .channel > .fader-row { max-height: 460px; }
