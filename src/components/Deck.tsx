@@ -433,7 +433,7 @@ export function Deck({ deck }: { deck: number }) {
             {d?.keylock && <Icon name="lock" size={9} className="kl-ic" />}
           </div>
           <div
-            className={`key ${d?.semis ? "shifted" : ""}`}
+            className={`key ${d?.semis ? "shifted" : ""} ${track?.camelot ?? an?.camelot ? "" : "none"}`}
             title={d?.semis ? `${track?.key ?? ""} — key shifted ${d.semis > 0 ? "+" : ""}${Math.round(d.semis)} semitone(s)` : track?.key ?? ""}
           >
             {shiftCamelot(track?.camelot ?? an?.camelot ?? "--", Math.round(d?.semis ?? 0))}

@@ -6472,3 +6472,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stem-menu .col-opt:not(.on) { color: var(--dim2); }
 /* the deck scrolls when it's too tall, so its rows keep their size (the Up next box was squashed flat) */
 .decks > .deck > * { flex-shrink: 0; }
+.deck-stats .key.none, .key.none { background: rgba(255, 255, 255, 0.05) !important; color: var(--dim) !important; box-shadow: none !important; }
