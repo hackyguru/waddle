@@ -23,7 +23,7 @@ const COLS: [string, string][] = [
 const rowH = () => (useLayout.getState().compact ? 22 : 26);
 const SIDE_ICONS = { collection: "folder", queue: "sparkles", history: "check", audius: "headphones" } as const;
 
-type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "duration" | "rating";
+type SortKey = "id" | "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "duration" | "rating";
 
 const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
 
@@ -685,7 +685,19 @@ export function Browser() {
             setColMenu({ x: e.clientX + 200, y: e.clientY });
           }}
         >
-          <div className={`th idx ${view === "history" && historyAt ? "at" : ""}`}>{view === "history" && historyAt ? "Time" : "#"}</div>
+          {view === "history" && historyAt ? (
+            <div className="th idx at">Time</div>
+          ) : view === "collection" ? (
+            <div
+              className={`th idx ${sort?.key === "id" ? "sorted" : ""}`}
+              title={sort?.key === "id" && sort.dir === -1 ? "Newest first" : sort?.key === "id" ? "Oldest first" : "Sort by when added"}
+              onClick={() => setSort((s) => (s?.key === "id" ? (s.dir === -1 ? { key: "id", dir: 1 } : null) : { key: "id", dir: -1 }))}
+            >
+              {sort?.key === "id" ? <Icon name={sort.dir === 1 ? "up" : "down"} size={11} className="sort-ic" /> : "#"}
+            </div>
+          ) : (
+            <div className="th idx">#</div>
+          )}
           {header("title", "Title", "grow")}
           {header("artist", "Artist", "grow artist")}
           {header("genre", "Genre", "genre")}
