@@ -261,6 +261,14 @@ export function camelotCompatible(a: string | null | undefined, b: string | null
 }
 
 /** Within ±pct of a tempo, folding half / double time. */
+/** A Camelot key moved by semitones (one semitone = 7 steps round the wheel). */
+export function shiftCamelot(c: string, semis: number): string {
+  const m = /^(\d{1,2})([AB])$/i.exec(c.trim());
+  if (!m || !semis) return c;
+  const n = ((((Number(m[1]) - 1 + 7 * semis) % 12) + 12) % 12) + 1;
+  return `${n}${m[2].toUpperCase()}`;
+}
+
 export function bpmClose(a: number | null | undefined, ref: number, pct = 6): boolean {
   if (!a || !ref) return false;
   return [a, a * 2, a / 2].some((b) => Math.abs(b / ref - 1) * 100 <= pct);

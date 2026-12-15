@@ -5968,3 +5968,19 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 .side-item.on .side-label svg { color: var(--accent-text); }
 .side-item.pl .pl-name { gap: 8px; }
 .side-item.pl .pl-ic { display: inline-flex; width: 13px; justify-content: center; }
+.match-row { display: flex; justify-content: center; gap: 6px; flex: none; }
+.match {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim2);
+  background: rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+}
+.match.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.match.bad { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); }

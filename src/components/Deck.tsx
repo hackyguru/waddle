@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
-import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, useArtwork, useCues, useStore } from "../lib/api";
+import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
@@ -528,10 +528,3 @@ export function Deck({ deck }: { deck: number }) {
   );
 }
 
-/** A Camelot key moved by semitones (one semitone = 7 steps round the wheel). */
-function shiftCamelot(c: string, semis: number): string {
-  const m = /^(\d{1,2})([AB])$/i.exec(c.trim());
-  if (!m || !semis) return c;
-  const n = ((((Number(m[1]) - 1 + 7 * semis) % 12) + 12) % 12) + 1;
-  return `${n}${m[2].toUpperCase()}`;
-}

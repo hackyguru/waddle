@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { create } from "zustand";
-import { api, Param, toast, useStore } from "../lib/api";
+import { api, camelotCompatible, Param, shiftCamelot, toast, useStore } from "../lib/api";
 import { THEME } from "../lib/theme";
 import { Icon, Popover } from "./ui";
 
@@ -141,6 +141,40 @@ function Channel({ deck }: { deck: number }) {
   );
 }
 
+/** Do the two loaded songs go together? Keys (after key shift) and the tempo gap, at a glance. */
+function MatchRow() {
+  const e = useStore((s) => s.ui?.engine);
+  const byId = useStore((s) => s.byId);
+  if (!e) return null;
+  const [a, b] = e.decks;
+  if (!a.track_id || !b.track_id || !a.bpm || !b.bpm) return null;
+  const ka = byId.get(a.track_id)?.camelot;
+  const kb = byId.get(b.track_id)?.camelot;
+  const keyA = ka ? shiftCamelot(ka, Math.round(a.semis ?? 0)) : null;
+  const keyB = kb ? shiftCamelot(kb, Math.round(b.semis ?? 0)) : null;
+  const inKey = keyA && keyB ? camelotCompatible(keyA, keyB) : null;
+  const ea = a.bpm * (a.rate || 1);
+  const eb = b.bpm * (b.rate || 1);
+  // half / double time counts as the same groove
+  const ratio = [eb, eb * 2, eb / 2].reduce((best, x) => (Math.abs(x / ea - 1) < Math.abs(best / ea - 1) ? x : best));
+  const gap = (ratio / ea - 1) * 100;
+  const synced = Math.abs(gap) < 0.05;
+  return (
+    <div className="match-row">
+      {inKey != null && (
+        <span className={`match ${inKey ? "good" : "bad"}`} title={`${keyA} and ${keyB}${inKey ? " mix in key" : " clash — try key shift"}`}>
+          <Icon name={inKey ? "check" : "alert"} size={11} />
+          {keyA} · {keyB}
+        </span>
+      )}
+      <span className={`match ${synced ? "good" : Math.abs(gap) < 6 ? "" : "bad"}`} title="Tempo gap between the decks">
+        {synced ? <Icon name="check" size={11} /> : null}
+        {synced ? "Synced" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`}
+      </span>
+    </div>
+  );
+}
+
 /** The kinds of quick transition: [style, name, what it does]. */
 export const QUICK_KINDS: [string, string, string][] = [
   ["blend", "Blend", "Long, smooth blend at the right moment"],
@@ -247,6 +281,7 @@ export function Mixer() {
           <span>Master</span>
         </div>
       )}
+      {!tr && <MatchRow />}
       <div className="mix-status" data-ai="mixer">
         {tr ? (
           <>
