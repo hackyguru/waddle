@@ -131,7 +131,7 @@ async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
 /** A song dropped on a row of the AI Queue: moves there (or joins the queue there). */
 async function dropInQueue(at: number, p: DragPayload) {
   const st = useStore.getState();
-  const list = [...(st.ui?.queue ?? [])];
+  let list = [...(st.ui?.queue ?? [])];
   try {
     if (p.kind === "track" && p.fromQ != null) {
       if (list[p.fromQ] !== p.id) return; // the queue changed under the drag
@@ -141,6 +141,9 @@ async function dropInQueue(at: number, p: DragPayload) {
       const id =
         p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : st.ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
       if (id == null) return;
+      // an Audius song can take a while to fetch: use the queue as it is now
+      list = [...(useStore.getState().ui?.queue ?? [])];
+      at = Math.min(at, list.length);
       const was = list.indexOf(id);
       if (was >= 0) list.splice(was, 1);
       list.splice(was >= 0 && was < at ? at - 1 : at, 0, id);

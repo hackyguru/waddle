@@ -184,6 +184,7 @@ export function Palette() {
     if (queue) {
       // ⌘: onto the AI queue
       const t = it.t;
+      if (st().ui?.queue.includes(t.id)) return toast(`${t.title} is already in the AI queue`);
       return api
         .queueAdd([t.id])
         .then((q) => toast(q.includes(t.id) ? `Added ${t.title} to the AI queue` : `${t.title} is already playing`))

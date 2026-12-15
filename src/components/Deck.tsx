@@ -588,11 +588,11 @@ export function Deck({ deck }: { deck: number }) {
               Songs that mix with this
             </button>
           ) : null}
-          {track.path.startsWith("/") && (
+          {byId.get(songIdOf(track))?.path.startsWith("/") && (
             <button
               onClick={() => {
                 setSongMenu(null);
-                api.revealTrack(track.id).catch((e) => toast(String(e)));
+                api.revealTrack(songIdOf(track)).catch((e) => toast(String(e)));
               }}
             >
               <Icon name="folder" />
@@ -607,9 +607,10 @@ export function Deck({ deck }: { deck: number }) {
                 key={p.id}
                 onClick={() => {
                   setSongMenu(null);
-                  if (p.tracks.includes(track.id)) return toast(`Already in “${p.name}”`);
+                  const sid = songIdOf(track);
+                  if (p.tracks.includes(sid)) return toast(`Already in “${p.name}”`);
                   api
-                    .playlistUpdate(p.id, { tracks: [...p.tracks, track.id] })
+                    .playlistUpdate(p.id, { tracks: [...p.tracks, sid] })
                     .then(() => toast(`Added to “${p.name}”`))
                     .catch((e) => toast(String(e)));
                 }}

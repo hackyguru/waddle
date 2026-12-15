@@ -558,9 +558,12 @@ export function Browser() {
       }
       // Q: the selected song(s) go to the AI queue
       if (e.code === "KeyQ" && !e.shiftKey && !inSearch && view !== "queue") {
-        const ids = multi.length ? multi : cur >= 0 ? [rows[cur].id] : [];
-        if (!ids.length || e.repeat) return;
+        const inQ = new Set(useStore.getState().ui?.queue ?? []);
+        const all = multi.length ? multi : cur >= 0 ? [rows[cur].id] : [];
+        if (!all.length || e.repeat) return;
         e.preventDefault();
+        const ids = all.filter((id) => !inQ.has(id));
+        if (!ids.length) return toast(all.length > 1 ? "Already in the AI queue" : `${rows.find((r) => r.id === all[0])?.title ?? "It"} is already in the AI queue`);
         api
           .queueAdd(ids)
           .then(() => toast(ids.length > 1 ? `Added ${ids.length} songs to the AI queue` : `Added ${rows.find((r) => r.id === ids[0])?.title ?? "it"} to the AI queue`))
@@ -569,12 +572,17 @@ export function Browser() {
       }
       // ⌫ in the AI Queue or a playlist: take the selected song(s) out
       if ((e.key === "Backspace" || e.key === "Delete") && !inSearch && (view === "queue" || manualPl)) {
-        const gone = new Set(multi.length ? multi : cur >= 0 ? [rows[cur].id] : []);
-        if (!gone.size || e.repeat) return;
+        if (e.repeat || (!multi.length && cur < 0)) return;
         e.preventDefault();
+        if (multi.length) removeIds(new Set(multi));
+        else {
+          // just this row (the same song can be in the list twice)
+          const list = [...(view === "queue" ? (queue ?? []) : (pl?.tracks ?? []))];
+          list.splice(srcIdx[cur], 1);
+          replaceList(list, 1);
+        }
         setMulti([]);
         setSelected(null);
-        removeIds(gone);
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
@@ -603,10 +611,23 @@ export function Browser() {
     const isQ = view === "queue";
     const plId = pl?.id;
     const prev = isQ ? [...(queue ?? [])] : [...(pl?.tracks ?? [])];
+    const live = () => (isQ ? (useStore.getState().ui?.queue ?? []) : (usePlaylists.getState().list.find((x) => x.id === plId)?.tracks ?? []));
     const set = (l: number[]) => (isQ ? api.queueSet(l) : plId != null ? api.playlistUpdate(plId, { tracks: l }) : Promise.resolve());
+    // what was taken out, and where (next is prev minus some entries, in order)
+    const removed: [number, number][] = [];
+    for (let i = 0, j = 0; i < prev.length; i++) {
+      if (j < next.length && next[j] === prev[i]) j++;
+      else removed.push([i, prev[i]]);
+    }
+    // undo puts those back into the list as it is by then (the set may have moved on)
+    const undo = () => {
+      const cur = [...live()];
+      for (const [i, id] of removed) cur.splice(Math.min(i, cur.length), 0, id);
+      set(cur).catch((e) => toast(String(e)));
+    };
     try {
       await set(next);
-      toast(n === 1 ? "Removed 1 song" : `Removed ${n} songs`, { label: "Undo", run: () => void set(prev).catch((e) => toast(String(e))) }, 6000);
+      toast(n === 1 ? "Removed 1 song" : `Removed ${n} songs`, { label: "Undo", run: undo }, 6000);
     } catch (e) {
       toast(String(e));
     }

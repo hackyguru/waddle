@@ -225,6 +225,23 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// "/a/./b/../c" → "/a/c", without touching the disk (canonicalize would also resolve symlinks,
+/// which a folder scan doesn't).
+fn tidy_path(p: &std::path::Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// The songs an .m3u / .m3u8 file lists: absolute, relative to the file, or file:// URLs.
 /// Returns the files that exist and how many entries were missing.
 fn m3u_files(path: &std::path::Path) -> std::io::Result<(Vec<PathBuf>, usize)> {
@@ -236,12 +253,13 @@ fn m3u_files(path: &std::path::Path) -> std::io::Result<(Vec<PathBuf>, usize)> {
         if l.is_empty() || l.starts_with('#') {
             continue;
         }
-        let l = match l.strip_prefix("file://") {
+        let l = match l.strip_prefix("file://").or_else(|| l.strip_prefix("file:")) {
             Some(u) => percent_decode(u.strip_prefix("localhost").unwrap_or(u)),
-            None => l.to_string(),
+            None => l.replace('\\', "/"),
         };
         let p = PathBuf::from(&l);
-        let p = if p.is_absolute() { p } else { base.join(p) };
+        // the same spelling a folder scan stores, so a song already in the library is found, not added twice
+        let p = tidy_path(&if p.is_absolute() { p } else { base.join(p) });
         if p.is_file() {
             files.push(p);
         } else {
@@ -264,8 +282,13 @@ async fn import_m3u(core: CoreState<'_>, path: String) -> Result<(i64, usize, us
         }
         core.add_paths(&files).map_err(err)?;
         let ids: Vec<i64> = files.iter().filter_map(|f| core.lib.id_for_path(&f.to_string_lossy())).collect();
-        let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported".into());
-        let id = core.lib.playlist_create(name.trim(), None).map_err(err)?;
+        // listed files that aren't music were skipped by the import: count them as not found
+        let missing = missing + files.len() - ids.len();
+        if ids.is_empty() {
+            return Err("None of the songs in that playlist could be imported".into());
+        }
+        let name = p.file_stem().map(|s| s.to_string_lossy().trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Imported".into());
+        let id = core.lib.playlist_create(&name, None).map_err(err)?;
         core.lib.playlist_set_tracks(id, &ids).map_err(err)?;
         let _ = core.app.emit("playlists://changed", ());
         Ok((id, ids.len(), missing))
@@ -282,7 +305,8 @@ fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
     if !p.is_absolute() || !p.exists() {
         return Err("That song isn't a file on this Mac".into());
     }
-    std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
+    let mut child = std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());
     Ok(())
 }
 
@@ -1058,6 +1082,7 @@ mod m3u_tests {
         let (files, missing) = m3u_files(&dir.join("set.m3u8")).unwrap();
         assert_eq!(files, vec![dir.join("sub/a b.mp3"), abs]);
         assert_eq!(missing, 1);
+        assert_eq!(tidy_path(std::path::Path::new("/a/./b/../c.mp3")), PathBuf::from("/a/c.mp3"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
