@@ -153,7 +153,7 @@ export function MixDemo() {
       <div className={playing ? "strip on" : "strip"}>
         <div className="bird" ref={bird} aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/waddle/penguin.svg" alt="" draggable={false} />
+          <img src="/penguin.svg" alt="" draggable={false} />
         </div>
         <canvas ref={canvas} aria-hidden="true" />
         <div className="flag" style={{ left: pct(flag) }} aria-hidden="true">

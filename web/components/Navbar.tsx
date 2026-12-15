@@ -40,7 +40,7 @@ export function Navbar() {
       <div className="nav-row">
         <a href={SITE} aria-label="hackyguru.com">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/waddle/head.gif" alt="Guru" width={40} height={40} />
+          <img src="/head.gif" alt="Guru" width={40} height={40} />
         </a>
         <nav className="pill">{links}</nav>
         <button className="burger" aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen(!open)}>
