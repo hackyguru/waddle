@@ -5709,3 +5709,12 @@ kbd {
 .chip { display: inline-flex; align-items: center; gap: 5px; }
 .top-right { align-items: center; }
 .top-right .clock { line-height: 1; }
+
+/* ---- library hints: what mixes with the song playing, and what's been played */
+.td.key-cell.nofit { color: var(--dim); opacity: 0.55; }
+.td.key-cell.fit { color: var(--key); font-weight: 600; }
+.td.bpm-cell.nofit { color: var(--dim); }
+.td.bpm-cell.fit { color: var(--text); }
+.tr.was-played .td:not(.actions) { opacity: 0.5; }
+.tr.was-played .td.idx { opacity: 1; color: var(--ok); }
+.tr.was-played:hover .td:not(.actions) { opacity: 0.85; }
