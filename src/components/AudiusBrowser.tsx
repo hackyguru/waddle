@@ -6,6 +6,14 @@ import { Hl, Icon } from "./ui";
 
 /** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, a segment. */
 /** One-tap starting points for browsing. */
+/** What's hot on Audius this week, overall or in a genre (as Audius names it). */
+const TRENDING: [string, string][] = [
+  ["Trending", "trending"],
+  ["Trending D&B", "trending: Drum & Bass"],
+  ["Trending house", "trending: House"],
+  ["Trending techno", "trending: Techno"],
+  ["Trending electronic", "trending: Electronic"],
+];
 const GENRES = ["liquid dnb", "deep house", "techno", "melodic house", "dubstep", "lo-fi", "garage", "afro house", "disco", "trance", "jungle", "hip hop"];
 
 export function AudiusBrowser() {
@@ -15,7 +23,7 @@ export function AudiusBrowser() {
   const shownFor = useStore((s) => s.audiusFor);
   const adding = useStore((s) => s.audiusAdding);
   const tracks = useStore((s) => s.tracks);
-  const hlWords = useMemo(() => shownFor.toLowerCase().split(/\s+/).filter(Boolean), [shownFor]);
+  const hlWords = useMemo(() => (/^trending\b/i.test(shownFor) ? [] : shownFor.toLowerCase().split(/\s+/).filter(Boolean)), [shownFor]);
   const inLib = useMemo(() => {
     const m = new Map<string, { id: number; status: string }>();
     for (const t of tracks) if (t.path.startsWith("audius://")) m.set(t.path.slice(9), { id: t.id, status: t.status });
@@ -79,6 +87,14 @@ export function AudiusBrowser() {
           {!loading && shownFor && results.length === 0 && <div className="empty">No results</div>}
           {!shownFor && !loading && (
             <div className="empty">
+              <div className="genre-chips">
+                {TRENDING.map(([label, q]) => (
+                  <button key={q} className="genre-chip trend" onClick={() => searchAudius(q, true)}>
+                    <Icon name="zap" size={11} />
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="genre-chips">
                 {GENRES.map((g) => (
                   <button key={g} className="genre-chip" onClick={() => searchAudius(g, true)}>

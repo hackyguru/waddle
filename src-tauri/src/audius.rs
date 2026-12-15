@@ -89,6 +89,17 @@ pub fn search(query: &str, limit: usize) -> Result<Vec<AudiusTrack>> {
     Ok(list.iter().filter_map(parse).take(limit).collect())
 }
 
+/// This week's trending tracks on Audius, optionally in one genre (as Audius names it, e.g. "Drum & Bass").
+pub fn trending(genre: Option<&str>, limit: usize) -> Result<Vec<AudiusTrack>> {
+    let mut req = agent().get(&format!("{API}/tracks/trending")).query("app_name", APP).query("time", "week");
+    if let Some(g) = genre.filter(|g| !g.is_empty()) {
+        req = req.query("genre", g);
+    }
+    let v: Value = req.call().map_err(|e| anyhow!("Audius trending failed: {e}"))?.into_json()?;
+    let list = v["data"].as_array().cloned().unwrap_or_default();
+    Ok(list.iter().filter_map(parse).take(limit).collect())
+}
+
 pub fn track(id: &str) -> Result<AudiusTrack> {
     let v: Value = agent()
         .get(&format!("{API}/tracks/{id}"))

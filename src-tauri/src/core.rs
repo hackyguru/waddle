@@ -672,7 +672,12 @@ impl Core {
     // ------------------------------------------------------------ Audius
 
     pub fn audius_search(&self, query: &str, limit: usize) -> Result<Vec<crate::audius::AudiusTrack>> {
-        let mut res = crate::audius::search(query, limit)?;
+        // "trending" / "trending: house": what's hot on Audius this week
+        let q = query.trim();
+        let mut res = match q.strip_prefix("trending").filter(|r| r.is_empty() || r.starts_with(':')) {
+            Some(rest) => crate::audius::trending(Some(rest.trim_start_matches(':').trim()), limit)?,
+            None => crate::audius::search(query, limit)?,
+        };
         for t in &mut res {
             t.track_id = self.lib.audius_track_id(&t.id);
         }

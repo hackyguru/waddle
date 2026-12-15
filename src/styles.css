@@ -6673,3 +6673,5 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   padding: 0;
   border-style: dashed;
 }
+.genre-chips + .genre-chips { margin-top: 10px; }
+.genre-chip.trend { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); }
