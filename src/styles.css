@@ -6362,3 +6362,33 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .grid-ed .tap-read { flex: 1; text-align: center; font-size: 12px; }
 .grid-row.foot:empty { display: none; }
 .stem-menu .grid-ed button.pbtn { display: inline-flex; align-items: center; text-align: center; }
+
+/* popover choices: accent, not teal; chip rows stay chips */
+.stem-menu button.on { color: var(--accent-text); }
+.stem-menu .lf-row button.lp-chip {
+  width: auto;
+  flex: none;
+  min-width: 38px;
+  height: 26px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.stem-menu .lf-row .lp-lbl:first-child { width: 56px; }
+.stem-menu .lf-row { gap: 6px; }
+.stem-menu button.mix-go {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+}
+.stem-menu button.mix-go:hover { background: var(--accent-hi); }
+.stem-menu .lf-row button.lp-chip:not(.on) { background: rgba(255, 255, 255, 0.05); }
+.stem-menu .lf-row button.lp-chip:not(.on):hover { background: rgba(255, 255, 255, 0.1); }
+.stem-menu .lf-row button.lp-chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); }
