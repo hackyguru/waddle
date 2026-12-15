@@ -1055,10 +1055,11 @@ export function Browser() {
                     {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
                   </div>
                   <div className="td grow title-cell">
-                    {view === "queue" && !playing && (() => {
-                      // the song before it in the real queue (a search may be hiding some)
+                    {(view === "queue" || manualPl) && !playing && (() => {
+                      // the song before it in the real list (a search may be hiding some)
                       const s = srcIdx[idx];
-                      const prev = s > 0 ? byId.get((queue ?? [])[s - 1]) : ref ? byId.get(ref.id) : undefined;
+                      const list = view === "queue" ? (queue ?? []) : (pl?.tracks ?? []);
+                      const prev = s > 0 ? byId.get(list[s - 1]) : view === "queue" && ref ? byId.get(ref.id) : undefined;
                       const why = prev ? hardMix(prev, t) : null;
                       return why && <span className="jump" title={`Hard mix from “${prev!.title}”: ${why}`} />;
                     })()}
