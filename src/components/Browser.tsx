@@ -700,7 +700,9 @@ export function Browser() {
                     {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
                   </div>
                   <div className="td grow title-cell">
-                    <span className="t-title">{t.title}</span>
+                    <span className="t-title" title={[t.title, t.artist, t.album].filter(Boolean).join("\n")}>
+                      {t.title}
+                    </span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
                     {stemPart(t) && (
                       <span className="src-badge stem" title={t.comment}>
