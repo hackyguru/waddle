@@ -6144,3 +6144,16 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 /* Played view: start time in the # column */
 .td.idx.at { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--dim2, var(--dim)); }
 .idx.at { width: 48px; text-overflow: clip; }
+
+/* set duration beside the wall clock */
+.set-time { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; line-height: 1; }
+.set-time svg { opacity: 0.7; }
+.top-center .pill { white-space: nowrap; flex: none; }
+@media (max-width: 1100px) {
+  .top-center .pill-sub { display: none; }
+  .top-center { gap: 8px; }
+}
+@media (max-width: 1100px) {
+  .top-center { flex: 1 0 auto; }
+  .master-bpm .lbl { display: none; }
+}

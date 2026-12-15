@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Search,
   Copy,
+  Timer,
   AudioLines,
   ArrowRight,
   ArrowUp,
@@ -54,6 +55,7 @@ import {
 /** The app's icons — all one set (Lucide line icons), so every control looks alike. */
 const ICONS = {
   search: Search,
+  clock: Timer,
   copy: Copy,
   loop: Repeat,
   eject: Eject,

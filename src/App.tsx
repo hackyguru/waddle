@@ -56,7 +56,25 @@ function Clock() {
     const i = setInterval(() => setT(new Date()), 1000);
     return () => clearInterval(i);
   }, []);
-  return <span className="clock">{t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>;
+  // how long the set has been running: from the first song that played
+  const t0 = useStore((s) => (s.ui?.engine.decks.some((d) => d.playing) ? (s.ui.history_at?.[0] ?? null) : null));
+  const set = t0 != null ? Math.max(0, Math.floor(t.getTime() / 1000 - t0)) : null;
+  const fmt = (x: number) => {
+    const h = Math.floor(x / 3600);
+    const m = Math.floor((x % 3600) / 60);
+    return h ? `${h}:${String(m).padStart(2, "0")}` : `${m}m`;
+  };
+  return (
+    <>
+      {set != null && (
+        <span className="set-time" title={`Set started ${new Date(t0! * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
+          <Icon name="clock" size={11} />
+          {fmt(set)}
+        </span>
+      )}
+      <span className="clock">{t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+    </>
+  );
 }
 
 function ControllerChip() {
@@ -167,7 +185,9 @@ function TopBar() {
           <span className="lbl">BPM</span>
         </div>
         {ui?.autopilot && <div className="pill auto">Autopilot</div>}
-        {tr?.state === "running" && <div className="pill mixing">Mixing · {tr.style.replace("_", " ")}</div>}
+        {tr?.state === "running" && <div className="pill mixing" title={`Mixing · ${tr.style.replace("_", " ")}`}>
+            Mixing<span className="pill-sub"> · {tr.style.replace("_", " ")}</span>
+          </div>}
       </div>
       <button className="top-search" onClick={() => usePalette.setState({ open: true, deck: undefined })} title="Search songs and actions">
         <Icon name="search" size={13} />
