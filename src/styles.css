@@ -6432,3 +6432,10 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .splitter.v::after { left: 3px; top: 50%; width: 4px; height: 44px; margin: -22px 0 0; }
 .splitter.v.dragging::after { width: 4px; height: 72px; margin: -36px 0 0 0; }
 .deck-stats .tempo { white-space: nowrap; }
+/* library toolbar on narrower windows: action chips go icon-only, the count never wraps */
+.browser-bar .chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex: none; }
+.browser-count { white-space: nowrap; }
+@media (max-width: 1300px) {
+  .browser-bar .chip-lbl { display: none; }
+  .browser-bar .chip:has(.chip-lbl) { padding-left: 9px; padding-right: 9px; }
+}

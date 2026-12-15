@@ -105,7 +105,8 @@ function ConfirmChip({ icon, label, ask, title, run }: { icon: IconName; label: 
         run().catch((e) => toast(String(e)));
       }}
     >
-      <Icon name={sure ? "check" : icon} size={12} /> {sure ? ask : label}
+      <Icon name={sure ? "check" : icon} size={12} />
+      <span className={sure ? "" : "chip-lbl"}>{sure ? ask : label}</span>
     </button>
   );
 }
@@ -591,7 +592,8 @@ export function Browser() {
         </button>
         {view !== "history" && history.length > 0 && (
           <button className={`chip ${hidePlayed ? "on" : ""}`} onClick={() => setHidePlayed((v) => !v)} title="Hide the songs already played this set">
-            <Icon name="check" size={11} /> Hide played
+            <Icon name="check" size={11} />
+            <span className="chip-lbl">Hide played</span>
           </button>
         )}
         <div className="browser-count">
@@ -609,7 +611,8 @@ export function Browser() {
             title="Copy the set's tracklist"
             onRun={() => navigator.clipboard.writeText(tracklist(rows, useStore.getState().ui?.history_at, search || match.bpm || match.key))}
           >
-            <Icon name="copy" size={12} /> Copy
+            <Icon name="copy" size={12} />
+            <span className="chip-lbl">Copy</span>
           </ActBtn>
         )}
         {view === "history" && rows.length > 0 && (
@@ -624,7 +627,8 @@ export function Browser() {
               toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
             }}
           >
-            <Icon name="queueAdd" size={12} /> Save
+            <Icon name="queueAdd" size={12} />
+            <span className="chip-lbl">Save</span>
           </ActBtn>
         )}
         {view === "history" && rows.length > 0 && (
