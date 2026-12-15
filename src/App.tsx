@@ -165,7 +165,7 @@ function TopBar() {
         {ui?.autopilot && <div className="pill auto">Autopilot</div>}
         {tr?.state === "running" && <div className="pill mixing">Mixing · {tr.style.replace("_", " ")}</div>}
       </div>
-      <button className="top-search" onClick={() => usePalette.setState({ open: true })} title="Search songs and actions">
+      <button className="top-search" onClick={() => usePalette.setState({ open: true, deck: undefined })} title="Search songs and actions">
         <Icon name="search" size={13} />
         <span>Search</span>
         <kbd>⌘K</kbd>

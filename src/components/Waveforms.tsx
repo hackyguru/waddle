@@ -5,6 +5,7 @@ import { fmtBeats } from "./DeckPerf";
 import type { DeckStatus } from "../lib/api";
 import { useCues } from "../lib/api";
 import { Icon, Popover } from "./ui";
+import { usePalette } from "./Palette";
 import { THEME } from "../lib/theme";
 
 const HOT_COLORS = ["#3ddc84", "#2f8cff", THEME.amber, "#ff5a8a", "#b78cff", "#3dd6dc", "#ffe14d", "#ff6a3d"];
@@ -210,6 +211,7 @@ export function OverviewWave({ deck }: { deck: number }) {
   // dragging a loop / part edge: the edges being shown (seconds), until the engine has them
   const drag = useRef<{ edge: 0 | 1; s: number; e: number; sent: number; hold: number } | null>(null);
   const hover = useRef(false);
+  const empty = useStore((s) => !s.ui?.engine.decks[deck].track_id);
   const noClick = useRef(false);
 
   const ref = useCanvasLoop((ctx, w, h) => {
@@ -597,6 +599,13 @@ export function OverviewWave({ deck }: { deck: number }) {
 
   return (
     <div className="deck-wave" ref={wrap}>
+      {empty && (
+        <button className="deck-empty" onClick={() => usePalette.setState({ open: true, deck })} title="Find a song">
+          <Icon name="plus" size={15} />
+          <span>Drop a song here</span>
+          <kbd>⌘K</kbd>
+        </button>
+      )}
       <canvas
         ref={ref}
         className="overview-wave"

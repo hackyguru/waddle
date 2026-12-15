@@ -9,7 +9,8 @@ import { useSamplerOpen } from "./Sampler";
 import { useKeysHelp } from "./Keys";
 import { Icon, IconName } from "./ui";
 
-export const usePalette = create<{ open: boolean }>(() => ({ open: false }));
+/** `deck`: opened from an empty deck, so songs go there. */
+export const usePalette = create<{ open: boolean; deck?: number }>(() => ({ open: false }));
 
 type Action = { id: string; label: string; icon: IconName; keys?: string; run: () => unknown; when?: () => boolean };
 type Item = { kind: "action"; a: Action } | { kind: "track"; t: Track } | { kind: "ask"; text: string };
@@ -19,6 +20,8 @@ const decks = () => st().ui?.engine.decks;
 
 /** The deck a song from the palette should go to: an empty one, else the one that isn't playing. */
 function targetDeck(): number {
+  const want = usePalette.getState().deck;
+  if (want != null) return want;
   const d = decks();
   if (!d) return 0;
   if (!d[0].track_id) return 0;
@@ -75,7 +78,7 @@ export function Palette() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        usePalette.setState((s) => ({ open: !s.open }));
+        usePalette.setState((s) => ({ open: !s.open, deck: undefined }));
       }
     };
     window.addEventListener("keydown", onKey);
