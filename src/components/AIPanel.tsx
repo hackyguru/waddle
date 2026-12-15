@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtTime, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
 import { Icon } from "./ui";
+import { useDropOver } from "../lib/drag";
 
 /** One-tap requests while a set is playing. */
 // Instant ones are handled by the app itself (no AI round trip); the AI polishes after.
@@ -143,9 +144,10 @@ export function AIPanel() {
   const playing = ui?.engine.decks.some((d) => d.playing);
   const armed = ui?.armed;
   const chatted = log.some((e) => e.kind === "you" || e.kind === "ai");
+  const dropOver = useDropOver("ai");
 
   return (
-    <div className="ai-panel">
+    <div className={`ai-panel ${dropOver ? "drop-over" : ""}`} data-drop="ai">
       <div className="ai-head">
         <img className="ai-avatar" src="/penguin.svg" alt="" />
         <div className="ai-id">
