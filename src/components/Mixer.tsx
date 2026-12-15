@@ -123,23 +123,26 @@ function Knob({
   );
 }
 
+const SEGS = 14;
+/** Lit segments for a level in dB: 3 dB each up to full scale; the top one only when it goes over. */
+function litSegs(db: number): number {
+  if (db > 0.5) return SEGS;
+  return Math.max(0, Math.min(SEGS - 1, Math.ceil(db / 3 + SEGS - 1)));
+}
+
 function Meter({ level }: { level: number }) {
-  const segs = 14;
-  const lit = Math.round(Math.min(1, level) * segs);
-  // peak hold: the highest segment stays lit for a moment, then falls a segment at a time
-  const peak = useRef({ v: 0, t: 0 });
+  // jumps up with the music, falls back smoothly (24 dB a second)
+  const shown = useRef({ db: -Infinity, t: 0 });
   const now = performance.now();
-  // silence clears it at once (updates may stop while nothing plays, so it can't wait to fall)
-  if (lit >= peak.current.v || level <= 0) peak.current = { v: lit, t: now };
-  else if (now - peak.current.t > 900) peak.current = { v: Math.max(lit, peak.current.v - 1), t: now - 820 };
-  const hold = peak.current.v - 1;
+  const db = level > 0 ? Math.max(20 * Math.log10(level), shown.current.db - ((now - shown.current.t) / 1000) * 24) : -Infinity;
+  shown.current = { db, t: now };
+  const lit = litSegs(db);
   return (
     <div className="meter">
-      {Array.from({ length: segs }, (_, i) => {
-        const idx = segs - 1 - i;
-        const on = idx < lit || (idx === hold && hold >= 0);
-        const color = idx >= segs - 2 ? "#f87171" : idx >= segs - 5 ? "#fbbf24" : "#34d399";
-        return <div key={i} className="seg" style={{ background: on ? color : "#1f1f25" }} />;
+      {Array.from({ length: SEGS }, (_, i) => {
+        const idx = SEGS - 1 - i;
+        const color = idx === SEGS - 1 ? "#f87171" : idx >= SEGS - 3 ? "#fbbf24" : "#34d399";
+        return <div key={i} className="seg" style={{ background: idx < lit ? color : "#1f1f25" }} />;
       })}
     </div>
   );
