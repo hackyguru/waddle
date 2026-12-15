@@ -137,17 +137,28 @@ function TimeReadout({ deck }: { deck: number }) {
   const pos = livePos(deck);
   const remaining = (d.duration - pos) / (d.rate || 1);
   const an = getAnalysis(d.track_id);
-  let bar = "";
+  let bar = 0;
+  let beatIn = 0;
   if (an) {
     const beat = ((pos - an.first_beat) * an.bpm) / 60;
-    const b = Math.floor(beat / 4) + 1;
-    const bt = (Math.floor(beat) % 4 + 4) % 4 + 1;
-    bar = `${b}.${bt}`;
+    bar = Math.floor(beat / 4) + 1;
+    beatIn = ((Math.floor(beat) % 4) + 4) % 4;
   }
+  // where we are in the 8-bar phrase: mixes land best on the first bar of one
+  const inPhrase = bar > 0 ? (bar - 1) % 8 : -1;
   return (
     <div className="time-row">
       <div className={`time ${remaining < 30 && d.playing ? "warn" : ""}`}>-{fmtTime(remaining, true)}</div>
-      <div className="bar-pos">{bar && `BAR ${bar}`}</div>
+      {bar > 0 && (
+        <div className="phrase" title={`Bar ${bar} · bar ${inPhrase + 1} of the 8-bar phrase`}>
+          <span className="phrase-bar">{bar}</span>
+          <span className="phrase-cells">
+            {Array.from({ length: 8 }, (_, i) => (
+              <i key={i} className={i < inPhrase ? "done" : i === inPhrase ? `cur b${beatIn}` : ""} />
+            ))}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

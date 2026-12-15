@@ -5676,3 +5676,33 @@ kbd {
 .pal-meta b { color: var(--key); font-weight: 600; }
 .pal-item kbd.deck-0 { background: color-mix(in srgb, var(--a) 18%, transparent); color: var(--a); }
 .pal-item kbd.deck-1 { background: color-mix(in srgb, var(--b) 18%, transparent); color: var(--b); }
+
+/* ---- phrase counter: 8 bars, the current one fills beat by beat */
+.phrase { display: inline-flex; align-items: center; gap: 7px; margin-right: 10px; white-space: nowrap; }
+.phrase-bar { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 2.4em; text-align: right; }
+.phrase-cells { display: inline-flex; gap: 2px; }
+.phrase-cells i {
+  width: 7px;
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  position: relative;
+  overflow: hidden;
+}
+.phrase-cells i:nth-child(4) { margin-right: 3px; }
+.phrase-cells i.done { background: color-mix(in srgb, var(--dc, var(--accent)) 45%, transparent); }
+.phrase-cells i.cur { background: rgba(255, 255, 255, 0.1); }
+.phrase-cells i.cur::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--dc, var(--accent));
+}
+.phrase-cells i.cur.b0::after { height: 25%; }
+.phrase-cells i.cur.b1::after { height: 50%; }
+.phrase-cells i.cur.b2::after { height: 75%; }
+.phrase-cells i.cur.b3::after { height: 100%; }
+.deck-0 { --dc: var(--a); }
+.deck-1 { --dc: var(--b); }
