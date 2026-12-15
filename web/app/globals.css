@@ -92,7 +92,8 @@ h2 span { margin-right: 8px; }
 .cards p { margin-top: 4px; font-size: 14px; color: var(--soft); }
 @media (min-width: 768px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-.install { padding-bottom: 96px; }
+.install { padding-bottom: 72px; }
+.fine { padding-bottom: 40px; font-size: 13px; color: #85858f; }
 .install-row { display: grid; gap: 24px clamp(24px, 5vw, 72px); align-items: start; }
 .install-row p { max-width: 52ch; color: var(--soft); }
 .install-row p + p { margin-top: 14px; }
@@ -110,3 +111,4 @@ h2 span { margin-right: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .needs { margin-top: 12px; font-size: 14px; color: var(--soft); }
+.lead strong { font-weight: 600; color: var(--text); }

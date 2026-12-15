@@ -246,6 +246,59 @@ function Pads() {
   );
 }
 
+/** A made-up two-deck controller, not a drawing of any real one. */
+function Side({ x, color, flip }: { x: number; color: string; flip?: boolean }) {
+  const jog = flip ? 208 : 92;
+  const rest = flip ? 18 : 184;
+  return (
+    <g transform={`translate(${x} 0)`}>
+      <circle cx={jog} cy="112" r="76" fill="#0e0e12" stroke="#34343d" strokeWidth="2" />
+      <circle cx={jog} cy="112" r="64" fill="none" stroke={color} strokeWidth="2" opacity="0.55" />
+      <g className="c-jog" style={{ transformOrigin: `${jog}px 112px` }}>
+        <circle cx={jog} cy="112" r="56" fill="#1d1d23" />
+        <path d={`M${jog} 62v24`} stroke={color} strokeWidth="5" strokeLinecap="round" />
+        <circle cx={jog} cy="112" r="15" fill="#0e0e12" />
+      </g>
+      {Array.from({ length: 8 }, (_, i) => (
+        <rect key={i} className="c-pad" x={rest + (i % 4) * 25} y={46 + Math.floor(i / 4) * 27} width="21" height="22" rx="4" fill={HUES[i % 4]} style={{ animationDelay: `${((i * 5 + (flip ? 3 : 0)) % 8) * 0.25}s` }} />
+      ))}
+      <circle cx={rest + 14} cy="138" r="13" fill="none" stroke="#fbbf24" strokeWidth="2.5" />
+      <circle className="c-play" cx={rest + 50} cy="138" r="13" fill={color} />
+      <rect x={rest} y="170" width="96" height="5" rx="2.5" fill="#0b0b0e" />
+      <rect x={rest + 40} y="163" width="11" height="19" rx="3" fill="#d4d4d8" />
+    </g>
+  );
+}
+
+function Controller() {
+  return (
+    <div className="b-stage s-ctl">
+      <svg viewBox="0 0 800 224">
+        <rect x="2" y="8" width="796" height="208" rx="20" fill="#16161a" stroke="#2c2c34" strokeWidth="2" />
+        <Side x={10} color="#38bdf8" />
+        <Side x={490} color="#f472b6" flip />
+        {[0, 1].map((d) => (
+          <g key={d}>
+            {[0, 1, 2].map((k) => (
+              <g key={k} className="c-knob" style={{ transformOrigin: `${358 + d * 84}px ${38 + k * 32}px`, animationDelay: `${-(d * 2 + k * 1.3)}s` }}>
+                <circle cx={358 + d * 84} cy={38 + k * 32} r="11" fill="#26262c" />
+                <path d={`M${358 + d * 84} ${30 + k * 32}v7`} stroke="#ededef" strokeWidth="2.5" strokeLinecap="round" />
+              </g>
+            ))}
+            <rect x={356 + d * 84} y="124" width="4" height="54" rx="2" fill="#0b0b0e" />
+            <rect className={`c-fade f${d}`} x={348 + d * 84} y="130" width="20" height="11" rx="3" fill="#d4d4d8" />
+          </g>
+        ))}
+        {[0, 1].map((d) =>
+          Array.from({ length: 8 }, (_, i) => <rect key={`${d}${i}`} className="c-led" x={389 + d * 14} y={166 - i * 18} width="8" height="13" rx="2" fill={i > 6 ? "#f87171" : i > 5 ? "#fbbf24" : "#34d399"} style={{ animationDelay: `${i * 0.028 + d * 0.06}s`, opacity: i > 5 ? 0.15 : 1 }} />),
+        )}
+        <rect x="350" y="195" width="100" height="4" rx="2" fill="#0b0b0e" />
+        <rect className="c-cross" x="394" y="187" width="12" height="20" rx="3" fill="#d4d4d8" />
+      </svg>
+    </div>
+  );
+}
+
 const CARDS: [string, string, string, ReactNode][] = [
   ["w4", "Watch it work the decks", "Ask for a song. A cursor finds it, drags it onto a deck and presses play, right in front of you.", <Cursor key="c" />],
   ["w2", "Loop any line", "Search for words in a song and keep them repeating over the other deck.", <Lyrics key="l" />],
@@ -254,6 +307,7 @@ const CARDS: [string, string, string, ReactNode][] = [
   ["w2", "Drops that line up", "The next song’s drop lands exactly as the blend ends, and the bass swaps with it.", <Drops key="d" />],
   ["w3", "Go live with a light show", "Stream the mix with visuals that move to it, or run your own station on Logos radio.", <OnAir key="o" />],
   ["w3", "Yes, there’s an air horn", "Sixteen pads that hit on the beat. Swap in your own sounds, or grab a loop off a deck.", <Pads key="p" />],
+  ["w6", "Plug in and play", "Presets for the Pioneer DJ DDJ‑FLX4 and DDJ‑400. Map any other MIDI controller yourself.", <Controller key="t" />],
 ];
 
 export function Bento() {

@@ -5,10 +5,10 @@
 .bento > li:hover { border-color: rgba(255, 255, 255, 0.2); }
 .bento h3 { padding: 16px 18px 0; font-size: 16px; line-height: 1.45; font-weight: 600; }
 .bento > li > p { padding: 4px 18px 18px; font-size: 14px; color: var(--soft); text-wrap: pretty; }
-@media (min-width: 700px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bento .w4 { grid-column: span 2; } }
+@media (min-width: 700px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .bento .w4, .bento .w6 { grid-column: span 2; } }
 @media (min-width: 1100px) {
   .bento { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .bento .w4 { grid-column: span 4; } .bento .w2 { grid-column: span 2; } .bento .w3 { grid-column: span 3; }
+  .bento .w4 { grid-column: span 4; } .bento .w6 { grid-column: span 6; } .bento .w2 { grid-column: span 2; } .bento .w3 { grid-column: span 3; }
 }
 .bento .off * { animation-play-state: paused !important; }
 .more { margin-top: 16px; font-size: 14px; color: var(--soft); }
@@ -149,7 +149,25 @@
 @keyframes b-pad { 0% { background: var(--c); color: #0b0b0e; transform: scale(0.95); } 8%, 100% { background: color-mix(in srgb, var(--c) 10%, #121216); color: #d4d4d8; transform: none; } }
 @keyframes b-kick { 0% { background: var(--c); color: #0b0b0e; transform: scale(0.95); } 32%, 100% { background: color-mix(in srgb, var(--c) 10%, #121216); color: #d4d4d8; transform: none; } }
 
+/* controller */
+.s-ctl { height: auto; display: grid; place-items: center; padding: 24px 20px; background: radial-gradient(circle at 25% 100%, rgba(56, 189, 248, 0.14), transparent 45%), radial-gradient(circle at 75% 100%, rgba(244, 114, 182, 0.14), transparent 45%), #0b0b0e; }
+.s-ctl svg { display: block; width: 100%; max-width: 860px; height: auto; }
+.c-jog { animation: c-spin 1.8s linear infinite; }
+.c-pad { opacity: 0.25; animation: c-pad 2s linear infinite; }
+.c-play { animation: b-blink 0.968s ease-in-out infinite; }
+.c-knob { animation: c-turn 7s ease-in-out infinite; }
+.c-fade.f0 { animation: c-down 8s ease-in-out infinite; } .c-fade.f1 { animation: c-down 8s -4s ease-in-out infinite; }
+.c-cross { animation: c-cross 8s ease-in-out infinite; }
+.c-led { animation: c-led 0.484s ease-out infinite; }
+@keyframes c-spin { to { transform: rotate(360deg); } }
+@keyframes c-pad { 0% { opacity: 1; } 18%, 100% { opacity: 0.25; } }
+@keyframes c-turn { 0%, 12%, 100% { transform: rotate(0deg); } 35%, 48% { transform: rotate(-110deg); } 72%, 84% { transform: rotate(60deg); } }
+@keyframes c-down { 0%, 30%, 100% { transform: none; } 50%, 80% { transform: translateY(32px); } }
+@keyframes c-cross { 0%, 30%, 100% { transform: translateX(-38px); } 50%, 80% { transform: translateX(38px); } }
+@keyframes c-led { 0% { opacity: 1; } 100% { opacity: 0.15; } }
+
 @media (max-width: 480px) {
+  .s-ctl { padding: 18px 10px; }
   .b-decks .b-deck { padding: 10px; } .b-deck .b-art { display: none; }
   .b-rows small { display: none; } .b-rows > div { grid-template-columns: 22px minmax(0, 1fr) 32px 28px; }
   .b-places span { padding: 5px 8px; font-size: 11px; } .b-places { gap: 4px; }

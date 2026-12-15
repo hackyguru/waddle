@@ -1,6 +1,6 @@
 # Waddle
 
-An AI DJ for your own music library. Describe the set you want ("liquid DnB, start mellow, build to rolling"), and your Claude picks the tracks, orders them by tempo, key and energy, and plans every transition. A native audio engine then performs the mix on the beat.
+Your AI DJ copilot. Describe the set you want ("liquid DnB, start mellow, build to rolling"), and your Claude picks the tracks, orders them by tempo, key and energy, and plans every transition. A native audio engine then performs the mix on the beat.
 
 ## Download
 

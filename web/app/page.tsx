@@ -37,7 +37,7 @@ export default function Home() {
         <h1>
           <Scramble text="waddle" />
         </h1>
-        <p className="lead">an ai dj for the music you already own. name the vibe, and it picks the songs, plans every transition and plays them on the beat.</p>
+        <p className="lead"><strong>your ai dj copilot.</strong> tell it the vibe and it mixes your songs live. grab the decks whenever you want.</p>
         <div className="actions">
           <a className="btn main" href={DMG}>
             Download for Mac
@@ -72,7 +72,7 @@ export default function Home() {
       <section className="wrap">
         <Title>hands on the decks</Title>
         <Bento />
-        <p className="more">It also works with Pioneer DDJ controllers, plays independent artists from Audius, and lets other AI apps drive the decks over MCP.</p>
+        <p className="more">It also plays independent artists from Audius, and lets other AI apps drive the decks over MCP.</p>
       </section>
 
       <section className="wrap install" id="install">
@@ -90,6 +90,8 @@ export default function Home() {
           <CopyCommands text={COMMANDS} />
         </div>
       </section>
+
+      <footer className="wrap fine">Pioneer DJ is a trademark of Pioneer Corporation. Waddle isn’t affiliated with or endorsed by Pioneer or AlphaTheta.</footer>
     </main>
   );
 }

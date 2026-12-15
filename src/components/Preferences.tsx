@@ -515,7 +515,7 @@ function About() {
       <img className="about-logo" src="/penguin.svg" alt="" />
       <div className="about-name">Waddle</div>
       <div className="about-version">{version ? `Version ${version}` : "\u00a0"}</div>
-      <div className="about-tag">An AI DJ for your music library</div>
+      <div className="about-tag">Your AI DJ copilot</div>
       <div className="about-meta">
         <div>
           <span>Made by</span>

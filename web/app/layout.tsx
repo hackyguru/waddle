@@ -6,8 +6,8 @@ import "./bento.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://waddle.hackyguru.com"),
   alternates: { canonical: "/" },
-  title: "waddle | an ai dj for your own music",
-  description: "Name the vibe. Waddle picks songs from your library, plans every transition and plays them on the beat.",
+  title: "waddle | your ai dj copilot",
+  description: "Tell it the vibe and it mixes your songs live. Grab the decks whenever you want.",
   openGraph: { type: "website", siteName: "hackyguru", url: "/" },
   twitter: { card: "summary_large_image", creator: "@hackyguru" },
 };
