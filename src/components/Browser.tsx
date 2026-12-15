@@ -708,10 +708,11 @@ export function Browser() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape" && search) {
-              e.stopPropagation();
-              setSearch("");
-            }
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            // first clears the search, then leaves the box (so the deck keys work again)
+            if (search) setSearch("");
+            else e.currentTarget.blur();
           }}
         />
         {search && (
