@@ -6123,3 +6123,20 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .seg-picker, .modal { border-radius: 16px; }
 .seg-chips .chip.on { border-color: var(--accent) !important; background: var(--accent); color: #fff; }
 .modal-actions { gap: 8px; margin-top: 12px; }
+.wave-tip {
+  position: absolute;
+  top: -6px;
+  transform: translate(-50%, -100%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(30, 30, 36, 0.92);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 4;
+}

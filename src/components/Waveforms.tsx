@@ -202,6 +202,8 @@ const TEXT_BG = THEME.bg;
 /** A deck's waveform with its lyrics underneath, on the same timeline: zoom in (pinch,
  *  scroll, +) to read every word where it's sung, out (−, Fit) to see the whole song. Click
  *  to jump; double-click the lyrics to loop that line. Follows the playhead while zoomed. */
+const fmtClock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
 export function OverviewWave({ deck }: { deck: number }) {
   const view = useRef<View>({ zoom: 1, v0: 0, touched: 0 });
   const [zoomLbl, setZoomLbl] = useState(1);
@@ -212,6 +214,20 @@ export function OverviewWave({ deck }: { deck: number }) {
   const drag = useRef<{ edge: 0 | 1; s: number; e: number; sent: number; hold: number } | null>(null);
   const hover = useRef(false);
   const empty = useStore((s) => !s.ui?.engine.decks[deck].track_id);
+  // hover readout: time and bar under the pointer (moved directly, no re-render)
+  const tip = useRef<HTMLDivElement>(null);
+  const showTip = (clientX: number) => {
+    const el = tip.current;
+    const p = timeAt(clientX);
+    if (!el) return;
+    if (!p) return void (el.style.opacity = "0");
+    const t = Math.max(0, Math.min(p.d.duration, p.t));
+    const an = getAnalysis(p.d.track_id);
+    const bar = an ? Math.floor(((t - an.first_beat) * an.bpm) / 240) + 1 : null;
+    el.textContent = `${fmtClock(t)}${bar != null && bar > 0 ? ` · bar ${bar}` : ""}`;
+    el.style.left = `${clientX - p.r.left}px`;
+    el.style.opacity = "1";
+  };
   const noClick = useRef(false);
 
   const ref = useCanvasLoop((ctx, w, h) => {
@@ -546,6 +562,7 @@ export function OverviewWave({ deck }: { deck: number }) {
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const g = drag.current;
     if (!g || g.hold) {
+      showTip(e.clientX);
       const on = edgeAt(e.clientX) != null;
       hover.current = on;
       e.currentTarget.style.cursor = on ? "ew-resize" : "pointer";
@@ -626,8 +643,12 @@ export function OverviewWave({ deck }: { deck: number }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => (hover.current = false)}
+        onPointerLeave={() => {
+          hover.current = false;
+          if (tip.current) tip.current.style.opacity = "0";
+        }}
       />
+      <div className="wave-tip" ref={tip} />
       {memMenu && (
         <Popover x={memMenu.x} y={memMenu.y} width={240} onClose={() => setMemMenu(null)}>
           <div className="sm-title">
