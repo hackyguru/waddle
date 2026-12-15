@@ -95,10 +95,12 @@ function plainWords(search: string): string[] {
   return search
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*)$/.test(w));
+    .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*)$/.test(w));
 }
 
 function wordMatches(w: string, t: Track, hay: string): boolean {
+  // "-remix": leave those out
+  if (w.length > 1 && w.startsWith("-")) return !wordMatches(w.slice(1), t, hay);
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
   if (range && t.bpm) {
     const [lo, hi] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
@@ -702,7 +704,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more\n-remix  leave out remixes"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
