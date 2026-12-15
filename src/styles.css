@@ -6659,3 +6659,17 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   font-size: 10.5px;
   color: var(--dim);
 }
+
+/* your own one-tap requests */
+.quick-chip.mine {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent-text);
+}
+.quick-chip.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  border-style: dashed;
+}

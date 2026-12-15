@@ -125,6 +125,18 @@ export function AIPanel() {
   const byId = useStore((s) => s.byId);
   const setShowConnect = useStore((s) => s.setShowConnect);
   const [text, setText] = useState("");
+  const [mine, setMine] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem("waddle.quick") ?? "[]");
+      return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const saveMine = (l: string[]) => {
+    setMine(l);
+    localStorage.setItem("waddle.quick", JSON.stringify(l));
+  };
   const feed = useRef<HTMLDivElement>(null);
   const blocks = useMemo(() => toBlocks(log), [log]);
   // the songs the DJ talks about (on the decks, queued, played) become links into the library
@@ -316,6 +328,28 @@ export function AIPanel() {
                 {q.label}
               </button>
             ))}
+            {!ui?.agent_running &&
+              mine.map((q) => (
+                <button
+                  key={`m:${q}`}
+                  className="quick-chip mine"
+                  title={`${q}\nRight-click to remove`}
+                  onClick={() => submit(q)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const before = mine;
+                    saveMine(mine.filter((x) => x !== q));
+                    toast(`Removed “${q}”`, { label: "Undo", run: () => saveMine(before) });
+                  }}
+                >
+                  {q.length > 28 ? `${q.slice(0, 27)}…` : q}
+                </button>
+              ))}
+            {text.trim() && !mine.includes(text.trim()) && (
+              <button className="quick-chip add" title="Keep what you typed as a one-tap request" onClick={() => saveMine([...mine, text.trim()].slice(-8))}>
+                <Icon name="plus" size={11} />
+              </button>
+            )}
           </div>
         )}
         <div className="input-wrap">
