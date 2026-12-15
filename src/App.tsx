@@ -306,7 +306,7 @@ function ConnectModal() {
           </div>
           <div className="dim small">
             {info?.claude_path
-              ? `Using ${info.claude_path}. The “Mix it” box runs it headless with your own login — no API key needed.`
+              ? `Using ${info.claude_path}. The AI DJ panel runs it with your own login — no API key needed.`
               : "Install Claude Code, sign in once in a terminal, then re-detect."}
           </div>
           <button className="btn small" onClick={() => api.redetectClaude().then(() => api.connectionInfo().then(setInfo))}>
