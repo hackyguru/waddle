@@ -19,6 +19,7 @@ export const SHORTCUTS: [string, string][] = [
   ["T", "Quick transition"],
   ["↑ ↓", "Move through the library"],
   ["⏎", "Load the selected song"],
+  ["1–5", "Rate the selected song (0 clears)"],
   ["H", "Hide / show the library"],
   ["⌘K", "Search songs and actions"],
   ["⌘,", "Preferences"],

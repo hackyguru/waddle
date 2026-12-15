@@ -82,6 +82,15 @@ function SetFlow() {
   );
 }
 
+/** Stars for a song, shown straight away and saved in the background. */
+function rate(id: number, v: number) {
+  useStore.setState((s) => {
+    const tracks = s.tracks.map((x) => (x.id === id ? { ...x, rating: v } : x));
+    return { tracks, byId: new Map(tracks.map((x) => [x.id, x])) };
+  });
+  api.setRating(id, v).catch((er) => toast(String(er)));
+}
+
 function Stars({ t }: { t: Track }) {
   const r = t.rating ?? 0;
   return (
@@ -93,12 +102,7 @@ function Stars({ t }: { t: Track }) {
           title={`${n} star${n === 1 ? "" : "s"}${n === r ? " (click again to clear)" : ""}`}
           onClick={(e) => {
             e.stopPropagation();
-            const v = n === r ? 0 : n;
-            useStore.setState((s) => {
-              const tracks = s.tracks.map((x) => (x.id === t.id ? { ...x, rating: v } : x));
-              return { tracks, byId: new Map(tracks.map((x) => [x.id, x])) };
-            });
-            api.setRating(t.id, v).catch((er) => toast(String(er)));
+            rate(t.id, n === r ? 0 : n);
           }}
         >
           <Icon name="star" size={11} filled={n <= r} />
@@ -458,6 +462,13 @@ export function Browser() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      // 1–5 rate the selected song, 0 clears it
+      const digit = /^Digit([0-5])$/.exec(e.code);
+      if (digit && !e.shiftKey && selected != null && !typing(e.target) && !overlayOpen() && bodyRef.current?.offsetParent) {
+        e.preventDefault();
+        rate(selected, Number(digit[1]));
+        return;
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
       const body = bodyRef.current;
       if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
