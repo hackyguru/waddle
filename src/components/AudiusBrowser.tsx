@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { AudiusTrack, fmtTime, toast, useStore } from "../lib/api";
 import { addAudius, ensureAudius, searchAudius } from "../lib/audius";
 import { beginDrag, sendToDeck } from "../lib/drag";
-import { Icon } from "./ui";
+import { Hl, Icon } from "./ui";
 
 /** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, a segment. */
 /** One-tap starting points for browsing. */
@@ -15,6 +15,7 @@ export function AudiusBrowser() {
   const shownFor = useStore((s) => s.audiusFor);
   const adding = useStore((s) => s.audiusAdding);
   const tracks = useStore((s) => s.tracks);
+  const hlWords = useMemo(() => shownFor.toLowerCase().split(/\s+/).filter(Boolean), [shownFor]);
   const inLib = useMemo(() => {
     const m = new Map<string, { id: number; status: string }>();
     for (const t of tracks) if (t.path.startsWith("audius://")) m.set(t.path.slice(9), { id: t.id, status: t.status });
@@ -100,7 +101,7 @@ export function AudiusBrowser() {
               >
                 <div className="td art">{t.artwork ? <img src={t.artwork} alt="" draggable={false} /> : <Icon name="note" size={14} />}</div>
                 <div className="td grow">
-                  {t.title}
+                  <Hl text={t.title} words={hlWords} />
                   {ready && (
                     <span className="in-lib">
                       <Icon name="check" size={11} /> in library
@@ -108,7 +109,7 @@ export function AudiusBrowser() {
                   )}
                 </div>
                 <div className="td grow dim2">
-                  {t.artist} <span className="dim">@{t.handle}</span>
+                  <Hl text={t.artist} words={hlWords} /> <span className="dim">@{t.handle}</span>
                 </div>
                 <div className="td genre dim2">{t.genre}</div>
                 <div className="td num">{fmtTime(t.duration)}</div>
