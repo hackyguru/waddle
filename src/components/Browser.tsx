@@ -1184,6 +1184,17 @@ export function Browser() {
                     Songs that mix with this
                   </button>
                 ) : null}
+                {t.artist.trim() ? (
+                  <button
+                    onClick={run(() => {
+                      useStore.setState({ view: "collection", search: t.artist.trim() });
+                      setMatch({ bpm: false, key: false });
+                    })}
+                  >
+                    <Icon name="search" />
+                    More by {t.artist.trim().length > 26 ? `${t.artist.trim().slice(0, 25)}…` : t.artist.trim()}
+                  </button>
+                ) : null}
                 {t.path.startsWith("/") && (
                   <button onClick={run(() => api.revealTrack(t.id).catch((err) => toast(String(err))))}>
                     <Icon name="folder" />
