@@ -130,6 +130,18 @@ async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
 async function drop(target: string, p: DragPayload) {
   const [kind, d, i] = target.split(":");
   if (kind === "pl") return dropOnPlaylist(Number(d), i != null ? Number(i) : null, p);
+  if (kind === "aiq") {
+    // onto the AI Queue in the sidebar: to the end of the queue
+    try {
+      const id = p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
+      if (id == null) return;
+      await api.queueAdd([id]);
+      toast(`${useStore.getState().byId.get(id)?.title ?? "Song"} added to the AI queue`);
+    } catch (e) {
+      toast(String(e));
+    }
+    return;
+  }
   if (kind === "ai") {
     // onto the AI DJ: it plays next in the set
     try {

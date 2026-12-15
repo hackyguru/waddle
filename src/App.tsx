@@ -38,7 +38,9 @@ function DragGhost() {
         ? (pls.find((x) => x.id === Number(d))?.name ?? "Playlist")
         : kind === "ai"
           ? "AI DJ · next"
-          : null;
+          : kind === "aiq"
+            ? "AI Queue"
+            : null;
   return (
     <div className={`drag-ghost ${target ? "has-target" : ""} ${kind === "deck" || kind === "queue" ? `to-${d}` : ""}`} style={{ left: x + 14, top: y + 10 }}>
       {art ? <img src={art} alt="" /> : <Icon name="note" size={12} />}

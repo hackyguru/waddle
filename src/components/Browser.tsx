@@ -184,6 +184,7 @@ export function Sidebar() {
     setView(`pl:${id}`);
     setRenaming(id);
   };
+  const overQueue = useDropOver("aiq");
   const items: [View, string, number | undefined][] = [
     ["collection", "Collection", total],
     ["queue", "AI Queue", ui?.queue.length],
@@ -205,7 +206,13 @@ export function Sidebar() {
   return (
     <div className="sidebar">
       {items.map(([v, label, n]) => (
-        <div key={v} data-ai={`view:${v}`} className={`side-item ${view === v ? "on" : ""}`} onClick={() => setView(v)}>
+        <div
+          key={v}
+          data-ai={`view:${v}`}
+          data-drop={v === "queue" ? "aiq" : undefined}
+          className={`side-item ${view === v ? "on" : ""} ${v === "queue" && overQueue ? "drop-over" : ""}`}
+          onClick={() => setView(v)}
+        >
           <span className="side-label">
             <Icon name={SIDE_ICONS[v as keyof typeof SIDE_ICONS] ?? "folder"} size={13} />
             {label}
