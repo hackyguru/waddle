@@ -16,7 +16,10 @@ import { ensureAudius } from "./audius";
 export type DragPayload =
   | { kind: "track"; id: number; label: string; from?: { pl: number; idx: number }; fromQ?: number }
   | { kind: "qitem"; deck: number; uid: number; label: string }
-  | { kind: "audius"; track: AudiusTrack; label: string };
+  | { kind: "audius"; track: AudiusTrack; label: string }
+  | { kind: "plitem"; id: number; label: string };
+/** Something that carries a song. */
+type SongPayload = Exclude<DragPayload, { kind: "plitem" }>;
 
 export const useDrag = create<{ p: DragPayload | null; x: number; y: number; over: string | null }>(() => ({
   p: null,
@@ -91,7 +94,7 @@ export async function sendToDeck(deck: number, trackId: number, at: number | nul
   }
 }
 
-async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
+async function dropOnPlaylist(id: number, at: number | null, p: SongPayload) {
   const pl = usePlaylists.getState().list.find((x) => x.id === id);
   if (!pl) return;
   if (pl.smart) return toast(`“${pl.name}” is intelligent — it picks its own tracks`);
@@ -129,7 +132,7 @@ async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
 }
 
 /** A song dropped on a row of the AI Queue: moves there (or joins the queue there). */
-async function dropInQueue(at: number, p: DragPayload) {
+async function dropInQueue(at: number, p: SongPayload) {
   const st = useStore.getState();
   let list = [...(st.ui?.queue ?? [])];
   try {
@@ -157,6 +160,18 @@ async function dropInQueue(at: number, p: DragPayload) {
 
 async function drop(target: string, p: DragPayload) {
   const [kind, d, i] = target.split(":");
+  if (p.kind === "plitem") {
+    // a playlist dropped on another in the sidebar: it moves there
+    if (kind !== "pl" || i != null || Number(d) === p.id) return;
+    const ids = usePlaylists.getState().list.map((x) => x.id).filter((x) => x !== p.id);
+    const to = ids.indexOf(Number(d));
+    if (to < 0) return;
+    const was = usePlaylists.getState().list.findIndex((x) => x.id === p.id);
+    // dragged down: lands after the target; up: before it
+    ids.splice(was <= to ? to + 1 : to, 0, p.id);
+    usePlaylists.setState((s) => ({ list: ids.map((id) => s.list.find((x) => x.id === id)!).filter(Boolean) }));
+    return api.playlistsOrder(ids).catch((e) => toast(String(e)));
+  }
   if (kind === "pl") return dropOnPlaylist(Number(d), i != null ? Number(i) : null, p);
   if (kind === "aiq" && d != null) return dropInQueue(Number(d), p);
   if (kind === "ai" || kind === "aiq") {
@@ -229,5 +244,6 @@ async function drop(target: string, p: DragPayload) {
 
 /** Is a drag hovering this drop key (or, with prefix, any key starting with it)? */
 export function useDropOver(key: string, prefix = false) {
-  return useDrag((s) => s.p != null && s.over != null && (prefix ? s.over.startsWith(key) : s.over === key));
+  // a dragged playlist only lights up other playlists
+  return useDrag((s) => s.p != null && (s.p.kind !== "plitem" || key.startsWith("pl:")) && s.over != null && (prefix ? s.over.startsWith(key) : s.over === key));
 }

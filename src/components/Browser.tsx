@@ -182,6 +182,7 @@ function PlaylistItem({ id, name, n, smart, on, onMenu }: { id: number; name: st
         e.preventDefault();
         onMenu(e.clientX, e.clientY);
       }}
+      onPointerDown={(e) => beginDrag(e, { kind: "plitem", id, label: name })}
       title={smart ? "Intelligent playlist — its rules pick the tracks (right-click to edit)" : "Drag songs here · right-click to rename or delete"}
     >
       <span className="pl-name">
@@ -447,7 +448,7 @@ export function Browser() {
   const plId = plOf(view);
   const pl = plId != null ? playlists.find((p) => p.id === plId) : undefined;
   const manualPl = !!pl && !pl.smart;
-  const dragOver = useDrag((s) => (s.p ? s.over : null));
+  const dragOver = useDrag((s) => (s.p && s.p.kind !== "plitem" ? s.over : null));
   // what the filters match against: the deck playing (the master), else deck 1
   const refDeck = useStore((s) => {
     const e = s.ui?.engine;

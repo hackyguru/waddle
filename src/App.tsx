@@ -16,12 +16,22 @@ import { Icon } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
 import { useDrag } from "./lib/drag";
 import { useLayout } from "./lib/layout";
-import { AICursor } from "./components/AICursor";
+import { AICursor, borrowedView } from "./components/AICursor";
 
 function MainBrowser() {
   const view = useStore((s) => s.view);
   return view === "audius" ? <AudiusBrowser /> : <Browser />;
 }
+
+// remember the library view for next time (not one the AI cursor borrowed for a moment)
+useStore.subscribe((s, prev) => {
+  if (s.view === prev.view || borrowedView() != null) return;
+  try {
+    localStorage.setItem("waddle.view", s.view);
+  } catch {
+    /* not remembered */
+  }
+});
 
 function DragGhost() {
   const p = useDrag((s) => s.p);
@@ -31,8 +41,9 @@ function DragGhost() {
   const art = useArtwork(p?.kind === "track" ? p.id : undefined);
   const pls = usePlaylists((s) => s.list);
   if (!p) return null;
-  const [kind, d] = over?.split(":") ?? [];
-  const target =
+  const [kind, d, i] = over?.split(":") ?? [];
+  // a dragged playlist only lands on another playlist in the sidebar
+  const target = p.kind === "plitem" && (kind !== "pl" || i != null || Number(d) === p.id) ? null :
     kind === "deck" || kind === "queue"
       ? `Deck ${Number(d) + 1}`
       : kind === "pl"

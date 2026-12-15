@@ -785,6 +785,14 @@ async fn undo_audio_switch(core: CoreState<'_>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || core.undo_audio_switch()).await.map_err(err)?.map_err(err)
 }
 
+/// The sidebar's playlists, dragged into a new order.
+#[tauri::command]
+fn playlists_order(core: CoreState, ids: Vec<i64>) -> Result<(), String> {
+    core.lib.playlists_order(&ids).map_err(err)?;
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
 /// Why a song couldn't be analyzed.
 #[tauri::command]
 fn track_problem(core: CoreState, id: i64) -> Option<String> {
@@ -794,7 +802,9 @@ fn track_problem(core: CoreState, id: i64) -> Option<String> {
 /// Analyze a song that failed again.
 #[tauri::command]
 fn retry_track(core: CoreState, id: i64) -> Result<(), String> {
-    core.lib.retry(id).map_err(err)?;
+    if !core.lib.retry_failed(id).map_err(err)? {
+        return Ok(());
+    }
     core.refresh_counts();
     core.start_analysis();
     let _ = core.app.emit("library://changed", ());
@@ -1044,6 +1054,7 @@ pub fn run() {
             import_m3u,
             track_problem,
             retry_track,
+            playlists_order,
             start_set,
             stop_set,
             skip,

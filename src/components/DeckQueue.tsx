@@ -68,7 +68,7 @@ function Row({ deck, it, i, prevId }: { deck: number; it: DeckQueueItem; i: numb
 export function DeckQueue({ deck }: { deck: number }) {
   const ui = useStore((s) => s.ui);
   const overPanel = useDropOver(`queue:${deck}`, true);
-  const dragging = useDrag((s) => s.p != null);
+  const dragging = useDrag((s) => s.p != null && s.p.kind !== "plitem");
   if (!ui) return null;
   const d = ui.engine.decks[deck];
   const o = ui.engine.decks[1 - deck];

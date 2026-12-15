@@ -298,6 +298,22 @@ impl Library {
         Ok(())
     }
 
+    /// Analyze a failed song again. False if it isn't failed (already queued, working or done).
+    pub fn retry_failed(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.lock().execute("UPDATE tracks SET status='pending' WHERE id=?1 AND status='error'", [id])? > 0)
+    }
+
+    /// Put the playlists in this order (any not listed keep their place after these).
+    pub fn playlists_order(&self, ids: &[i64]) -> Result<()> {
+        let mut c = self.conn.lock();
+        let tx = c.transaction()?;
+        for (i, id) in ids.iter().enumerate() {
+            tx.execute("UPDATE playlists SET pos=?1 WHERE id=?2", params![i as i64 - ids.len() as i64, id])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Library id for a file path, if it's in the library.
     pub fn id_for_path(&self, path: &str) -> Option<i64> {
         self.conn.lock().query_row("SELECT id FROM tracks WHERE path=?1", [path], |r| r.get(0)).optional().ok().flatten()

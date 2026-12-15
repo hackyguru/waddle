@@ -69,8 +69,8 @@ export function Preferences() {
   const [folders, setFolders] = useState<string[]>([]);
   const loadFolders = () => api.getFolders().then((f) => setFolders(Array.isArray(f) ? f : [])).catch(() => {});
   useEffect(() => {
-    if (tab === "library") loadFolders();
-  }, [tab]);
+    if (show && tab === "library") loadFolders();
+  }, [show, tab]);
 
   useEffect(() => {
     if (!show) return;

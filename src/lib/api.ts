@@ -390,6 +390,7 @@ export const api = {
   reanalyzeAll: () => invoke<number>("reanalyze_all"),
   trackProblem: (id: number) => invoke<string | null>("track_problem", { id }),
   retryTrack: (id: number) => invoke<void>("retry_track", { id }),
+  playlistsOrder: (ids: number[]) => invoke<void>("playlists_order", { ids }),
   controllerStatus: () => invoke<ControllerStatus>("controller_status"),
   controllerReconnect: () => invoke<void>("controller_reconnect"),
   midiLearn: (action: MidiAction, deck: number, index = 0) => invoke<void>("midi_learn", { action, deck, index }),
@@ -500,7 +501,8 @@ export type View = "collection" | "queue" | "history" | "audius" | `pl:${number}
 function savedView(): View {
   try {
     const v = localStorage.getItem("waddle.view");
-    return v === "queue" || v === "history" || v === "audius" ? v : "collection";
+    // (not Audius: its search box would take the keyboard from the deck shortcuts at launch)
+    return v === "queue" || v === "history" ? v : "collection";
   } catch {
     return "collection";
   }
@@ -565,15 +567,6 @@ export const useStore = create<Store>((set) => ({
   setToast: (toast) => set({ toast }),
   setShowConnect: (showConnect) => set({ showConnect }),
 }));
-// remember the library view for next time
-useStore.subscribe((s, prev) => {
-  if (s.view === prev.view) return;
-  try {
-    localStorage.setItem("waddle.view", s.view);
-  } catch {
-    /* not remembered */
-  }
-});
 
 export function toast(msg: string, action?: { label: string; run: () => void }, ms = 3500) {
   useStore.setState({ toast: msg, toastAction: action ?? null });

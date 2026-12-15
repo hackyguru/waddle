@@ -46,6 +46,8 @@ let busy = false;
 let lastActivity = 0;
 let savedSearch: string | null = null;
 let savedView: string | null = null;
+/** The AI cursor has the library on a view of its own (to be put back). */
+export const borrowedView = () => savedView;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // animation frames stop while the window is hidden: never wait on one for long

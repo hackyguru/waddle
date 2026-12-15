@@ -318,7 +318,7 @@ export function Deck({ deck }: { deck: number }) {
   const tempo = d && d.rate ? (d.rate - 1) * 100 : 0;
   const an = getAnalysis(d?.track_id);
   const dropOver = useDropOver(`deck:${deck}`);
-  const dragging = useDrag((s) => s.p != null);
+  const dragging = useDrag((s) => s.p != null && s.p.kind !== "plitem");
   const now = ui?.deck_now[deck];
   const fromQueue = !!now && d?.item === now.uid;
   const state = !d?.track_id ? "" : d.starting ? "Starting" : d.playing ? "Playing" : d.ended ? "Ended" : "Ready";

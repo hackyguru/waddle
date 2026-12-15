@@ -255,13 +255,16 @@ export function Popover({ x, y, width = 300, onClose, children }: { x: number; y
 /** Text with the searched words marked. */
 export function Hl({ text, words }: { text: string; words: string[] }) {
   if (!words.length || !text) return <>{text}</>;
-  const lower = text.toLowerCase();
+  // matched in the text itself (lower-casing can change a string's length, e.g. "İ")
   const marks: [number, number][] = [];
   for (const w of words) {
-    let i = lower.indexOf(w);
-    while (i >= 0) {
-      marks.push([i, i + w.length]);
-      i = lower.indexOf(w, i + w.length);
+    const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+      if (!m[0]) {
+        re.lastIndex++;
+        continue;
+      }
+      marks.push([m.index, m.index + m[0].length]);
     }
   }
   if (!marks.length) return <>{text}</>;
