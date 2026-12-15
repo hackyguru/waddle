@@ -309,6 +309,8 @@ export function Browser() {
     return () => ro.disconnect();
   }, []);
   const [selected, setSelected] = useState<number | null>(null);
+  // which row of the list is selected (the same song can be in a list twice)
+  const selRow = useRef(-1);
   // ⌘-click / ⇧-click: several songs at once (queue them, or put them in a playlist)
   const [multi, setMulti] = useState<number[]>([]);
   const [multiMenu, setMultiMenu] = useState<{ x: number; y: number } | null>(null);
@@ -380,9 +382,10 @@ export function Browser() {
       listen<number>("midi://browse", (e) => {
         const list = rowsRef.current;
         if (!list.length) return;
-        const cur = list.findIndex((t) => t.id === selRef.current);
+        const cur = list[selRow.current]?.id === selRef.current ? selRow.current : list.findIndex((t) => t.id === selRef.current);
         const next = Math.max(0, Math.min(list.length - 1, (cur < 0 ? -1 : cur) + e.payload));
         setSelected(list[next].id);
+        selRow.current = next;
         const el = bodyRef.current;
         if (el) {
           const top = next * ROW_H;
@@ -435,8 +438,10 @@ export function Browser() {
     if (match.bpm || match.key) return setMatch({ bpm: false, key: false });
     const i = rows.findIndex((r) => r.id === reveal);
     const body = bodyRef.current;
-    if (i >= 0) {
+    if (i < 0) toast("That song isn't in the library");
+    else {
       setSelected(reveal);
+      selRow.current = i;
       setMulti([]);
       if (body) body.scrollTop = Math.max(0, i * ROW_H - body.clientHeight / 2 + ROW_H / 2);
     }
@@ -447,22 +452,26 @@ export function Browser() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      const body = bodyRef.current;
+      if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
+      const el = e.target as HTMLElement | null;
+      const inSearch = !!el?.classList?.contains("search");
+      // sliders, checkboxes and text fields keep their own keys (the library search box shares)
+      if (!inSearch && (typing(el) || el?.tagName === "INPUT")) return;
+      const cur =
+        selected == null ? -1 : rows[selRow.current]?.id === selected ? selRow.current : rows.findIndex((r) => r.id === selected);
       // 1–5 rate the selected song, 0 clears it
       const digit = /^Digit([0-5])$/.exec(e.code);
-      if (digit && !e.shiftKey && selected != null && !typing(e.target) && !overlayOpen() && bodyRef.current?.offsetParent) {
+      if (digit) {
+        if (e.shiftKey || e.repeat || inSearch || cur < 0) return;
         e.preventDefault();
-        rate(selected, Number(digit[1]));
+        rate(rows[cur].id, Number(digit[1]));
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
-      const body = bodyRef.current;
-      if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
-      const inSearch = (e.target as HTMLElement | null)?.classList?.contains("search");
-      if (typing(e.target) && !inSearch) return;
-      if ((e.target as HTMLElement | null)?.tagName === "BUTTON" && e.key === "Enter") return;
-      const cur = selected != null ? rows.findIndex((r) => r.id === selected) : -1;
+      if (el?.tagName === "BUTTON" && e.key === "Enter") return;
       if (e.key === "Enter") {
-        if (cur < 0) return;
+        if (cur < 0 || e.repeat) return;
         e.preventDefault();
         load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, rows[cur]).catch(() => {});
         return;
@@ -470,6 +479,7 @@ export function Browser() {
       e.preventDefault();
       const next = Math.max(0, Math.min(rows.length - 1, cur < 0 ? 0 : cur + (e.key === "ArrowDown" ? 1 : -1)));
       setSelected(rows[next].id);
+      selRow.current = next;
       setMulti([]);
       const top = next * ROW_H;
       if (top < body.scrollTop) body.scrollTop = top;
@@ -593,6 +603,7 @@ export function Browser() {
                       if (a >= 0) setMulti(rows.slice(lo, hi + 1).map((r) => r.id));
                     } else {
                       setSelected(t.id);
+                      selRow.current = idx;
                       setMulti([]);
                     }
                   }}
@@ -600,6 +611,7 @@ export function Browser() {
                   onContextMenu={(e) => {
                     e.preventDefault();
                     setSelected(t.id);
+                    selRow.current = idx;
                     setMenu({ t, idx: src, x: e.clientX + 260, y: e.clientY });
                   }}
                   data-track-row={t.id}

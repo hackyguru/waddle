@@ -305,6 +305,9 @@ export const isAudius = (t: { path: string } | undefined | null) => !!t && t.pat
 export const stemPart = (t: { path: string } | undefined | null) =>
   t?.path.startsWith("stem://") ? (t.path.split("/")[3]?.split("?")[0] as "vocals" | "instrumental") : null;
 
+/** The original song a stem track was separated from (stem://<id>/<part>…), else the track itself. */
+export const songIdOf = (t: { id: number; path: string }) => (t.path.startsWith("stem://") ? Number(t.path.slice(7).split("/")[0]) || t.id : t.id);
+
 export type LyricLine = { text: string; s: number; e: number; w0: number; w1: number };
 export type LyricsView = {
   state: "none" | "working" | "ready" | "error";

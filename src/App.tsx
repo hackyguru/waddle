@@ -57,7 +57,14 @@ function Clock() {
     return () => clearInterval(i);
   }, []);
   // how long the set has been running: from the first song that played
-  const t0 = useStore((s) => (s.ui?.engine.decks.some((d) => d.playing) ? (s.ui.history_at?.[0] ?? null) : null));
+  // (a gap of half an hour between songs starts a new set)
+  const t0 = useStore((s) => {
+    const at = s.ui?.history_at;
+    if (!at?.length || !s.ui?.engine.decks.some((d) => d.playing)) return null;
+    let k = at.length - 1;
+    while (k > 0 && at[k] - at[k - 1] < 1800) k--;
+    return at[k];
+  });
   const set = t0 != null ? Math.max(0, Math.floor(t.getTime() / 1000 - t0)) : null;
   const fmt = (x: number) => {
     const h = Math.floor(x / 3600);
