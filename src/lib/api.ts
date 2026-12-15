@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -345,6 +346,7 @@ export const api = {
   getFolders: () => invoke<string[]>("get_folders"),
   importPaths: (paths: string[]) => invoke<number>("import_paths", { paths }),
   removeTracks: (trackIds: number[]) => invoke<number>("remove_tracks", { trackIds }),
+  getArtwork: (trackId: number) => invoke<string | null>("get_artwork", { trackId }),
   getAnalysis: (trackId: number) => invoke<Analysis | null>("get_analysis", { trackId }),
   /** Returns a message when the load became a "play next" during a set. */
   loadDeck: (deck: number, trackId: number) => invoke<string | null>("load_deck", { deck, trackId }),
@@ -666,3 +668,28 @@ export const SECTION_COLORS: Record<string, string> = {
   breakdown: "#818cf8",
   outro: "#3f3f46",
 };
+
+const artCache = new Map<number, string | null>();
+const artPending = new Map<number, Promise<void>>();
+/** A track's cover art URL (embedded or from Audius), fetched once; re-renders when it arrives. */
+export function useArtwork(id: number | null | undefined): string | null {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (id == null || artCache.has(id)) return;
+    let live = true;
+    if (!artPending.has(id))
+      artPending.set(
+        id,
+        api
+          .getArtwork(id)
+          .then((u) => void artCache.set(id, u))
+          .catch(() => void artCache.set(id, null))
+          .finally(() => artPending.delete(id)),
+      );
+    artPending.get(id)!.then(() => live && bump((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return id == null ? null : (artCache.get(id) ?? null);
+}

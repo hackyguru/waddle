@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
-import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, useCues, useStore } from "../lib/api";
+import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, useArtwork, useCues, useStore } from "../lib/api";
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
@@ -128,6 +128,19 @@ function useLiveTick() {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
+}
+
+/** The deck number, or the song's cover with the number tucked in its corner. */
+function DeckArt({ deck, trackId }: { deck: number; trackId?: number }) {
+  const art = useArtwork(trackId);
+  const [bad, setBad] = useState<string | null>(null);
+  if (!art || bad === art) return <div className="deck-num">{deck + 1}</div>;
+  return (
+    <div className="deck-art">
+      <img src={art} alt="" draggable={false} onError={() => setBad(art)} />
+      <span className="deck-num">{deck + 1}</span>
+    </div>
+  );
 }
 
 function TimeReadout({ deck }: { deck: number }) {
@@ -318,7 +331,7 @@ export function Deck({ deck }: { deck: number }) {
         </div>
       )}
       <div className="deck-head">
-        <div className="deck-num">{deck + 1}</div>
+        <DeckArt deck={deck} trackId={track?.id} />
         <div className="deck-title">
           <div className="title" title={track?.title}>
             {track?.title ?? <span className="dim">No track</span>}

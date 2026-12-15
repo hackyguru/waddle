@@ -1,5 +1,6 @@
 #![recursion_limit = "256"]
 mod agent;
+mod artwork;
 pub mod audius;
 pub mod stems;
 pub mod lyrics;
@@ -80,6 +81,13 @@ async fn import_paths(core: CoreState<'_>, paths: Vec<String>) -> Result<usize, 
 #[tauri::command]
 async fn get_waveform(core: CoreState<'_>, track_id: i64) -> Result<tauri::ipc::Response, String> {
     core.lib.waveform(track_id).map(tauri::ipc::Response::new).ok_or_else(|| "no waveform".into())
+}
+
+/// Cover art for a track (embedded picture as a data URL, or the Audius artwork URL).
+#[tauri::command]
+async fn get_artwork(core: CoreState<'_>, track_id: i64) -> Result<Option<String>, String> {
+    let Some(t) = core.lib.track(track_id) else { return Ok(None) };
+    tauri::async_runtime::spawn_blocking(move || artwork::get(&t.path)).await.map_err(err)
 }
 
 #[tauri::command]
@@ -848,6 +856,7 @@ pub fn run() {
             ai_cursor_alive,
             audius_search,
             audius_add,
+            get_artwork,
             deck_queue_add,
             deck_queue_remove,
             deck_queue_move,

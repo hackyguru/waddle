@@ -5718,3 +5718,30 @@ kbd {
 .tr.was-played .td:not(.actions) { opacity: 0.5; }
 .tr.was-played .td.idx { opacity: 1; color: var(--ok); }
 .tr.was-played:hover .td:not(.actions) { opacity: 0.85; }
+
+/* ---- cover art in the deck header */
+.deck-art {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.deck-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 4px 14px rgba(0, 0, 0, 0.45);
+  animation: art-in 0.3s ease-out;
+}
+.deck-art .deck-num {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+@keyframes art-in { from { opacity: 0; transform: scale(0.96); } }
