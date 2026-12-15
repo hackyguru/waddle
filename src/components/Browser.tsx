@@ -300,6 +300,10 @@ export function Browser() {
     return () => ro.disconnect();
   }, []);
   const [selected, setSelected] = useState<number | null>(null);
+  // ⌘-click / ⇧-click: several songs at once (queue them, or put them in a playlist)
+  const [multi, setMulti] = useState<number[]>([]);
+  const [multiMenu, setMultiMenu] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => setMulti([]), [view]);
   const [match, setMatch] = useState<{ bpm: boolean; key: boolean }>({ bpm: false, key: false });
   const bodyRef = useRef<HTMLDivElement>(null);
   const playlists = usePlaylists((s) => s.list);
@@ -510,9 +514,21 @@ export function Browser() {
               return (
                 <div
                   key={`${t.id}-${idx}`}
-                  className={`tr ${selected === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${wasPlayed ? "was-played" : ""} ${manualPl && dragOver === `pl:${plId}:${src}` ? "drop-target" : ""}`}
+                  className={`tr ${selected === t.id || multi.includes(t.id) ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${wasPlayed ? "was-played" : ""} ${manualPl && dragOver === `pl:${plId}:${src}` ? "drop-target" : ""}`}
                   style={{ position: "absolute", top: idx * ROW_H, left: 0, right: 0, height: ROW_H }}
-                  onClick={() => setSelected(t.id)}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey) {
+                      const base = multi.length ? multi : selected != null ? [selected] : [];
+                      setMulti(base.includes(t.id) ? base.filter((x) => x !== t.id) : [...base, t.id]);
+                    } else if (e.shiftKey && selected != null) {
+                      const a = rows.findIndex((r) => r.id === selected);
+                      const [lo, hi] = a < idx ? [a, idx] : [idx, a];
+                      if (a >= 0) setMulti(rows.slice(lo, hi + 1).map((r) => r.id));
+                    } else {
+                      setSelected(t.id);
+                      setMulti([]);
+                    }
+                  }}
                   onDoubleClick={() => load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, t).catch(() => {})}
                   data-track-row={t.id}
                   data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
@@ -691,6 +707,49 @@ export function Browser() {
               </>
             );
           })()}
+        </Popover>
+      )}
+      {multi.length > 1 && (
+        <div className="multi-bar">
+          <b>{multi.length} selected</b>
+          <ActBtn className="mb-btn" onRun={() => api.queueAdd(multi).then(() => toast(`Added ${multi.length} songs to the AI queue`))}>
+            <Icon name="queueAdd" size={13} /> AI queue
+          </ActBtn>
+          <button className="mb-btn" onClick={(e) => setMultiMenu({ x: e.currentTarget.getBoundingClientRect().right, y: e.currentTarget.getBoundingClientRect().top - 8 })}>
+            <Icon name="playlist" size={13} /> Playlist <Icon name="up" size={11} />
+          </button>
+          <button className="mb-x" title="Clear the selection" onClick={() => setMulti([])}>
+            <Icon name="x" size={13} />
+          </button>
+        </div>
+      )}
+      {multiMenu && (
+        <Popover x={multiMenu.x} y={multiMenu.y} width={240} onClose={() => setMultiMenu(null)}>
+          {playlists
+            .filter((p) => !p.smart)
+            .map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  setMultiMenu(null);
+                  const add = multi.filter((id) => !p.tracks.includes(id));
+                  api.playlistUpdate(p.id, { tracks: [...p.tracks, ...add] }).then(() => toast(add.length ? `Added ${add.length} to “${p.name}”` : `Already in “${p.name}”`));
+                }}
+              >
+                <Icon name="playlist" />
+                {p.name}
+              </button>
+            ))}
+          <button
+            onClick={async () => {
+              setMultiMenu(null);
+              const id = await api.playlistCreate("New playlist", { tracks: multi });
+              toast(`New playlist with ${multi.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
+            }}
+          >
+            <Icon name="plus" />
+            New playlist
+          </button>
         </Popover>
       )}
     </div>
