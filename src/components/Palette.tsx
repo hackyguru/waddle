@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { create } from "zustand";
+import { api, fmtTime, toast, Track, useStore } from "../lib/api";
+import { sendToDeck } from "../lib/drag";
+import { useLayout } from "../lib/layout";
+import { quickTransition } from "./Mixer";
+import { useSamplerOpen } from "./Sampler";
+import { Icon, IconName } from "./ui";
+
+export const usePalette = create<{ open: boolean }>(() => ({ open: false }));
+
+type Action = { id: string; label: string; icon: IconName; keys?: string; run: () => unknown; when?: () => boolean };
+type Item = { kind: "action"; a: Action } | { kind: "track"; t: Track } | { kind: "ask"; text: string };
+
+const st = () => useStore.getState();
+const decks = () => st().ui?.engine.decks;
+
+/** The deck a song from the palette should go to: an empty one, else the one that isn't playing. */
+function targetDeck(): number {
+  const d = decks();
+  if (!d) return 0;
+  if (!d[0].track_id) return 0;
+  if (!d[1].track_id) return 1;
+  if (d[0].playing && !d[1].playing) return 1;
+  if (d[1].playing && !d[0].playing) return 0;
+  return 1 - (st().ui?.engine.master ?? 0);
+}
+
+const ACTIONS: Action[] = [
+  { id: "qt", label: "Quick transition", icon: "zap", keys: "T", run: () => quickTransition() },
+  ...[0, 1].flatMap((n): Action[] => [
+    {
+      id: `play${n}`,
+      label: `Play / pause deck ${n + 1}`,
+      icon: "play",
+      when: () => !!decks()?.[n].track_id,
+      run: () => (decks()?.[n].playing ? api.pause(n) : api.play(n)),
+    },
+    { id: `sync${n}`, label: `Sync deck ${n + 1}`, icon: "waves", when: () => !!decks()?.[n].track_id, run: () => api.deckSync(n) },
+    { id: `next${n}`, label: `Next on deck ${n + 1}`, icon: "next", when: () => (st().ui?.deck_queues[n].length ?? 0) > 0, run: () => api.deckSkip(n).then((m) => toast(m)) },
+  ]),
+  { id: "skip", label: "Skip this song", icon: "next", when: () => !!st().ui?.autopilot, run: () => api.skip().then((m) => toast(m)) },
+  { id: "stopset", label: "Stop the AI set", icon: "stop", when: () => !!st().ui?.autopilot, run: () => api.stopSet() },
+  { id: "sampler", label: "Sampler", icon: "grid", run: () => useSamplerOpen.setState((s) => ({ open: !s.open })) },
+  { id: "waves", label: "Big waveforms", icon: "waves", run: () => useLayout.setState((s) => ({ waves: !s.waves })) },
+  { id: "v-coll", label: "Collection", icon: "folder", run: () => st().setView("collection") },
+  { id: "v-queue", label: "AI Queue", icon: "playlist", run: () => st().setView("queue") },
+  { id: "v-hist", label: "Played", icon: "playlist", run: () => st().setView("history") },
+  { id: "v-aud", label: "Audius", icon: "headphones", run: () => st().setView("audius") },
+  { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
+];
+
+function score(hay: string, words: string[]) {
+  let s = 0;
+  for (const w of words) {
+    const i = hay.indexOf(w);
+    if (i < 0) return -1;
+    s += i === 0 ? 3 : hay[i - 1] === " " ? 2 : 1;
+  }
+  return s;
+}
+
+export function Palette() {
+  const open = usePalette((s) => s.open);
+  const tracks = useStore((s) => s.tracks);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        usePalette.setState((s) => ({ open: !s.open }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (open) {
+      setQ("");
+      setSel(0);
+    }
+  }, [open]);
+
+  const items: Item[] = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const acts = ACTIONS.filter((a) => (a.when ? a.when() : true))
+      .map((a) => ({ a, s: words.length ? score(a.label.toLowerCase(), words) : 0 }))
+      .filter((x) => x.s >= 0)
+      .sort((x, y) => y.s - x.s)
+      .map((x): Item => ({ kind: "action", a: x.a }));
+    if (!words.length) return acts.slice(0, 8);
+    const songs = tracks
+      .filter((t) => t.status === "ok")
+      .map((t) => ({ t, s: score(`${t.title} ${t.artist}`.toLowerCase(), words) }))
+      .filter((x) => x.s >= 0)
+      .sort((x, y) => y.s - x.s)
+      .slice(0, 8)
+      .map((x): Item => ({ kind: "track", t: x.t }));
+    const ask: Item[] = st().ui?.agent_available ? [{ kind: "ask", text: q.trim() }] : [];
+    return [...songs, ...acts.slice(0, 4), ...ask];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, tracks, open]);
+
+  useEffect(() => setSel(0), [q]);
+  useEffect(() => {
+    list.current?.querySelector(".pal-item.on")?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+
+  if (!open) return null;
+  const close = () => usePalette.setState({ open: false });
+  const run = (it: Item, alt = false) => {
+    close();
+    if (it.kind === "action") return Promise.resolve(it.a.run()).catch((e) => toast(String(e)));
+    if (it.kind === "ask") return api.aiBrief(it.text).catch((e) => toast(String(e)));
+    const d = targetDeck();
+    sendToDeck(alt ? 1 - d : d, it.t.id);
+  };
+  const deck = targetDeck();
+
+  return createPortal(
+    <div className="pal-bg" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="pal" role="dialog">
+        <div className="pal-input">
+          <Icon name="search" size={15} />
+          <input
+            autoFocus
+            value={q}
+            placeholder="Search songs and actions"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") close();
+              else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSel((s) => Math.min(items.length - 1, s + 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSel((s) => Math.max(0, s - 1));
+              } else if (e.key === "Enter" && !e.nativeEvent.isComposing && items[sel]) {
+                e.preventDefault();
+                run(items[sel], e.altKey);
+              }
+            }}
+          />
+          <kbd>esc</kbd>
+        </div>
+        <div className="pal-list" ref={list}>
+          {items.length === 0 && <div className="pal-empty">No matches</div>}
+          {items.map((it, i) => (
+            <div
+              key={it.kind === "track" ? `t${it.t.id}` : it.kind === "action" ? it.a.id : "ask"}
+              className={`pal-item ${i === sel ? "on" : ""}`}
+              onPointerMove={() => i !== sel && setSel(i)}
+              onClick={(e) => run(it, e.altKey)}
+            >
+              {it.kind === "track" ? (
+                <>
+                  <span className="pal-ic">
+                    <Icon name="note" size={14} />
+                  </span>
+                  <span className="pal-main">
+                    <span className="pal-title">{it.t.title}</span>
+                    <span className="pal-sub">{it.t.artist}</span>
+                  </span>
+                  <span className="pal-meta">
+                    {it.t.bpm ? it.t.bpm.toFixed(0) : ""}
+                    {it.t.camelot && <b>{it.t.camelot}</b>}
+                    {fmtTime(it.t.duration)}
+                  </span>
+                  {i === sel && <kbd className={`deck-${deck}`}>↵ Deck {deck + 1}</kbd>}
+                </>
+              ) : it.kind === "action" ? (
+                <>
+                  <span className="pal-ic">
+                    <Icon name={it.a.icon} size={14} />
+                  </span>
+                  <span className="pal-main">
+                    <span className="pal-title">{it.a.label}</span>
+                  </span>
+                  {it.a.keys && <kbd>{it.a.keys}</kbd>}
+                </>
+              ) : (
+                <>
+                  <span className="pal-ic ai">
+                    <Icon name="sparkles" size={14} />
+                  </span>
+                  <span className="pal-main">
+                    <span className="pal-title">
+                      Ask the AI DJ: <i>{it.text}</i>
+                    </span>
+                  </span>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

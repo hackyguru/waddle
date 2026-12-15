@@ -1,3 +1,4 @@
+import { Palette, usePalette } from "./components/Palette";
 import { useEffect, useState, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -163,6 +164,11 @@ function TopBar() {
         {ui?.autopilot && <div className="pill auto">Autopilot</div>}
         {tr?.state === "running" && <div className="pill mixing">Mixing · {tr.style.replace("_", " ")}</div>}
       </div>
+      <button className="top-search" onClick={() => usePalette.setState({ open: true })} title="Search songs and actions">
+        <Icon name="search" size={13} />
+        <span>Search</span>
+        <kbd>⌘K</kbd>
+      </button>
       <button
         className={`top-sampler ${samplerOpen ? "on" : ""}`}
         data-ai="sampler-open"
@@ -413,6 +419,7 @@ export default function App() {
     <div className="app">
       <TopBar />
       <SamplerPanel />
+      <Palette />
       <div className="workspace">
         <div className="main">
           {waves && (
