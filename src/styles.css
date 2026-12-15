@@ -6473,3 +6473,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 /* the deck scrolls when it's too tall, so its rows keep their size (the Up next box was squashed flat) */
 .decks > .deck > * { flex-shrink: 0; }
 .deck-stats .key.none, .key.none { background: rgba(255, 255, 255, 0.05) !important; color: var(--dim) !important; box-shadow: none !important; }
+/* library hidden (or dragged small): the deck waveforms grow into the free space */
+.decks.fill > .deck > .deck-wave { flex: 1 1 0; min-height: 84px; max-height: 320px; display: flex; flex-direction: column; }
+.decks.fill > .deck > .deck-wave > .overview-wave { flex: 1 1 0; min-height: 84px; height: auto; }
+.decks.fill > .deck > .deck-queue { height: 114px; }
