@@ -5984,3 +5984,6 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 }
 .match.good { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .match.bad { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); }
+button.match { border: 0; font: inherit; font-size: 10.5px; cursor: pointer; }
+button.match:disabled { cursor: default; opacity: 1; }
+button.match:not(:disabled):hover { filter: brightness(1.25); }

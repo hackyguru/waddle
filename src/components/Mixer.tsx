@@ -159,18 +159,39 @@ function MatchRow() {
   const ratio = [eb, eb * 2, eb / 2].reduce((best, x) => (Math.abs(x / ea - 1) < Math.abs(best / ea - 1) ? x : best));
   const gap = (ratio / ea - 1) * 100;
   const synced = Math.abs(gap) < 0.05;
+  // the deck to change is the one that isn't leading the mix
+  const inDeck = 1 - e.master;
+  const fixKey = async () => {
+    const [kIn, kMaster, semis] = inDeck ? [kb, keyA, b.semis ?? 0] : [ka, keyB, a.semis ?? 0];
+    if (!kIn || !kMaster) return;
+    // the smallest extra transpose that lands in key (±3 semitones at most)
+    const step = [1, -1, 2, -2, 3, -3].find((x) => camelotCompatible(shiftCamelot(kIn, Math.round(semis) + x), kMaster));
+    if (step == null) return toast("No key shift within 3 semitones fits");
+    for (let i = 0; i < Math.abs(step); i++) await api.deckPerf(inDeck, step > 0 ? "key_up" : "key_down");
+    toast(`Deck ${inDeck + 1} shifted ${step > 0 ? "+" : ""}${step} semitone${Math.abs(step) > 1 ? "s" : ""} — now in key`);
+  };
   return (
     <div className="match-row">
       {inKey != null && (
-        <span className={`match ${inKey ? "good" : "bad"}`} title={`${keyA} and ${keyB}${inKey ? " mix in key" : " clash — try key shift"}`}>
+        <button
+          className={`match ${inKey ? "good" : "bad"}`}
+          disabled={inKey}
+          onClick={() => fixKey().catch((er) => toast(String(er)))}
+          title={inKey ? `${keyA} and ${keyB} mix in key` : `${keyA} and ${keyB} clash — click to key-shift deck ${inDeck + 1} into key`}
+        >
           <Icon name={inKey ? "check" : "alert"} size={11} />
           {keyA} · {keyB}
-        </span>
+        </button>
       )}
-      <span className={`match ${synced ? "good" : Math.abs(gap) < 6 ? "" : "bad"}`} title="Tempo gap between the decks">
+      <button
+        className={`match ${synced ? "good" : Math.abs(gap) < 6 ? "" : "bad"}`}
+        disabled={synced}
+        onClick={() => api.deckSync(inDeck).catch((er) => toast(String(er)))}
+        title={synced ? "Tempos match" : `Tempo gap — click to sync deck ${inDeck + 1}`}
+      >
         {synced ? <Icon name="check" size={11} /> : null}
         {synced ? "Synced" : `${gap > 0 ? "+" : ""}${gap.toFixed(1)}%`}
-      </span>
+      </button>
     </div>
   );
 }
