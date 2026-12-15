@@ -152,10 +152,12 @@ function RecButton() {
           ) : (
             <>
               <button role="menuitem" onClick={() => start("audio")}>
+                <Icon name="waves" size={14} />
                 <b>Audio</b>
                 <span>WAV</span>
               </button>
               <button role="menuitem" onClick={() => start("video")}>
+                <Icon name="video" size={14} />
                 <b>Video</b>
                 <span>MP4</span>
               </button>

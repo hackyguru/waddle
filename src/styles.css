@@ -6242,3 +6242,8 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .lp-btn.loop:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .lp-spin { border-color: var(--accent); border-right-color: transparent; }
 .lp-msg { text-align: center; padding: 22px 14px; }
+.rec-menu button { align-items: center; justify-content: flex-start; }
+.rec-menu button b { flex: 1; }
+.rec-menu button > svg { color: var(--dim2); flex: none; }
+.rec-menu button { gap: 10px; }
+.rec-menu button > .icon, .rec-menu button > svg { margin-right: 0; }

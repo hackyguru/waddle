@@ -5,6 +5,7 @@ import {
   Search,
   Copy,
   Timer,
+  Video,
   AudioLines,
   ArrowRight,
   ArrowUp,
@@ -56,6 +57,7 @@ import {
 const ICONS = {
   search: Search,
   clock: Timer,
+  video: Video,
   copy: Copy,
   loop: Repeat,
   eject: Eject,
