@@ -653,6 +653,7 @@ export default function App() {
   // a height saved on a bigger screen must still leave the decks room in this window
   const winH = useWinH();
   const aiW = useLayout((s) => s.aiW);
+  const aiMin = useLayout((s) => s.aiMin);
   const winW = useWinW();
   const lowerH = savedLowerH != null ? Math.max(190, Math.min(savedLowerH, winH - 340)) : null;
   return (
@@ -686,7 +687,7 @@ export default function App() {
             </button>
           )}
         </div>
-        {docked && <AISplitter />}
+        {docked && !aiMin && <AISplitter />}
         {docked && <AIPanel />}
       </div>
       <ConnectModal />

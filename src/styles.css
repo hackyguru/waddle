@@ -6733,3 +6733,33 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   font: inherit; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .song-hint:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
+
+/* AI panel minimized: a slim strip where the panel was */
+.ai-rail {
+  flex: 0 0 48px;
+  width: 48px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0 0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 120px), var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.035);
+  overflow: hidden;
+}
+.ai-rail.drop-over { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
+.ai-rail button { border: 0; background: transparent; color: var(--dim2); cursor: pointer; padding: 0; display: grid; place-items: center; flex: none; }
+.ai-rail-open { position: relative; width: 36px; height: 36px; border-radius: 10px; }
+.ai-rail .ai-rail-open:hover { background: var(--raised); }
+.ai-rail-open .dot { position: absolute; right: 3px; bottom: 3px; box-shadow: 0 0 0 2px var(--surface); }
+.ai-new { position: absolute; right: 2px; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.ai-rail .ai-rail-btn { width: 30px; height: 30px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
+.ai-rail .ai-rail-btn:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+.ai-rail .ai-rail-btn.stop { color: #f87171; background: rgba(248, 113, 113, 0.14); }
+.ai-rail .ai-rail-btn.go { color: #34d399; background: rgba(52, 211, 153, 0.14); }
+.ai-rail .ai-rail-grow { flex: 1 1 0; width: 100%; min-height: 0; color: var(--dim); }
+.ai-rail .ai-rail-grow:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
+.lower:has(> .ai-rail) { grid-template-columns: clamp(140px, 12vw, 200px) minmax(0, 1fr) 48px; }
+@media (max-width: 1250px) { .lower:has(> .ai-rail) { grid-template-columns: 124px minmax(0, 1fr) 48px; } }

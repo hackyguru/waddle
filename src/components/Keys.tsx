@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { api, useStore } from "../lib/api";
 import { quickTransition } from "./Mixer";
 import { usePalette } from "./Palette";
-import { useLayout, ZOOMS } from "../lib/layout";
+import { toggleAI, useLayout, ZOOMS } from "../lib/layout";
 
 export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
@@ -40,6 +40,7 @@ export const SHORTCUTS: [string, [string, string][]][] = [
     "App",
     [
       ["⌘K", "Search everything"],
+      ["A", "Minimize / show the AI DJ"],
       ["⌘,", "Preferences"],
       ["⌘+ ⌘−", "Interface size (⌘0 resets)"],
       ["1–8 Q–I", "Sampler pads, when open"],
@@ -123,6 +124,11 @@ export function useDeckKeys() {
       if (e.code === "KeyH") {
         e.preventDefault();
         useLayout.setState((s) => ({ lib: !s.lib }));
+        return;
+      }
+      if (e.code === "KeyA") {
+        e.preventDefault();
+        toggleAI();
         return;
       }
       if (e.code === "KeyT") {

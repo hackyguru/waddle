@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, stemPart, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
 import { Icon } from "./ui";
+import { toggleAI, useLayout } from "../lib/layout";
 import { useDropOver } from "../lib/drag";
 import { MixCountdown } from "./Mixer";
 
@@ -223,6 +224,17 @@ export function AIPanel() {
     feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
   }, [log.length, ui?.agent_running]);
 
+  const min = useLayout((s) => s.aiMin);
+  // opened again: back at the latest message
+  useEffect(() => {
+    if (!min && log.some((e) => e.kind === "you" || e.kind === "ai")) feed.current?.scrollTo({ top: feed.current.scrollHeight });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [min]);
+  // what the DJ said since the panel was last open
+  const lastSaid = [...log].reverse().find((e) => e.kind === "ai" || e.kind === "say" || e.kind === "error")?.ts ?? 0;
+  const seen = useRef(lastSaid);
+  if (!min) seen.current = lastSaid;
+
   const submit = async (brief: string) => {
     if (!brief.trim()) return;
     try {
@@ -239,6 +251,35 @@ export function AIPanel() {
   const armed = ui?.armed;
   const chatted = log.some((e) => e.kind === "you" || e.kind === "ai");
   const dropOver = useDropOver("ai");
+
+  // minimized: a slim strip with what matters mid-set (what you were typing is kept)
+  if (min)
+    return (
+      <div className={`ai-rail ${dropOver ? "drop-over" : ""}`} data-drop="ai">
+        <button className="ai-rail-open" onClick={toggleAI} title={`Show the AI DJ (A)${lastSaid > seen.current ? " · new message" : ""}`} aria-label="Show the AI DJ">
+          <img className="ai-avatar" src="/penguin.svg" alt="" />
+          <span className={`dot ${ui?.following ? "following" : status}`} />
+          {lastSaid > seen.current && <i className="ai-new" />}
+        </button>
+        {playing ? (
+          <button className="ai-rail-btn stop" data-ai="stop" title="Stop the set" aria-label="Stop the set" onClick={() => api.stopSet()}>
+            <Icon name="stop" size={11} />
+          </button>
+        ) : (
+          <button className="ai-rail-btn go" data-ai="start" title="Start from the queue" aria-label="Start from the queue" onClick={() => api.startSet().then(toast).catch((e) => toast(String(e)))}>
+            <Icon name="play" size={12} />
+          </button>
+        )}
+        {armed && (
+          <button className="ai-rail-btn" data-ai="mixnow" title="Mix into the next track now" aria-label="Mix into the next track now" onClick={() => api.quickTransition().catch((e) => toast(String(e)))}>
+            <Icon name="next" size={13} />
+          </button>
+        )}
+        <button className="ai-rail-grow" onClick={toggleAI} tabIndex={-1} aria-hidden="true">
+          <Icon name="chevronsLeft" size={14} />
+        </button>
+      </div>
+    );
 
   return (
     <div className={`ai-panel ${dropOver ? "drop-over" : ""}`} data-drop="ai">
@@ -268,6 +309,9 @@ export function AIPanel() {
           )}
           <button className="ai-connect" title="Connect your AI" onClick={() => setShowConnect(true)}>
             <Icon name="plug" size={14} />
+          </button>
+          <button className="ai-connect" title="Minimize (A)" aria-label="Minimize the AI DJ" onClick={toggleAI}>
+            <Icon name="chevronsRight" size={14} />
           </button>
         </div>
       </div>

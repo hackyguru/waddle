@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, nSongs, toast, Track, useArtwork, usePlaylists, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
-import { useLayout } from "../lib/layout";
+import { toggleAI, useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
 import { useSamplerOpen } from "./Sampler";
 import { useKeysHelp } from "./Keys";
@@ -50,6 +50,7 @@ const ACTIONS: Action[] = [
   { id: "stopset", label: "Stop the AI set", icon: "stop", when: () => !!st().ui?.autopilot, run: () => api.stopSet() },
   { id: "sampler", label: "Sampler", icon: "grid", run: () => useSamplerOpen.setState((s) => ({ open: !s.open })) },
   { id: "waves", label: "Big waveforms", icon: "waves", run: () => useLayout.setState((s) => ({ waves: !s.waves })) },
+  { id: "ai", label: "Minimize / show the AI DJ", icon: "sparkles", keys: "A", run: toggleAI },
   { id: "lib", label: "Hide / show the library", icon: "folder", keys: "H", run: () => useLayout.setState((s) => ({ lib: !s.lib })) },
   { id: "v-coll", label: "Collection", icon: "folder", run: () => (st().setView("collection"), useLayout.setState({ lib: true })) },
   { id: "v-queue", label: "AI Queue", icon: "playlist", run: () => (st().setView("queue"), useLayout.setState({ lib: true })) },
