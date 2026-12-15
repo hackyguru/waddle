@@ -5,7 +5,7 @@ import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
 import { useLayout } from "../lib/layout";
 import { Icon, pressable, type IconName } from "./ui";
-import { api, ControllerStatus, DeviceInfo, MidiAction, Settings, toast, useStore } from "../lib/api";
+import { api, ControllerStatus, DeviceInfo, importFolderDialog, importMusic, MidiAction, Settings, toast, useStore } from "../lib/api";
 
 type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "look" | "about";
 
@@ -66,6 +66,11 @@ export function Preferences() {
   const [ctl, setCtl] = useState<ControllerStatus | null>(null);
   const [claude, setClaude] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [folders, setFolders] = useState<string[]>([]);
+  const loadFolders = () => api.getFolders().then((f) => setFolders(Array.isArray(f) ? f : [])).catch(() => {});
+  useEffect(() => {
+    if (tab === "library") loadFolders();
+  }, [tab]);
 
   useEffect(() => {
     if (!show) return;
@@ -381,6 +386,24 @@ export function Preferences() {
 
           {tab === "library" && (
             <>
+              <h3>Music folders</h3>
+              {folders.map((f) => (
+                <Row key={f} label={f.split("/").filter(Boolean).pop() ?? f} hint={f.replace(/^\/Users\/[^/]+/, "~")}>
+                  <button className="btn small" title="Pick up new and changed songs" onClick={() => importMusic([f])}>
+                    Rescan
+                  </button>
+                </Row>
+              ))}
+              <Row label={folders.length ? "Another folder" : "No folders yet"}>
+                <button className="btn small" onClick={() => importFolderDialog().then(loadFolders)}>
+                  Add a folder…
+                </button>
+                {folders.length > 1 && (
+                  <button className="btn small" onClick={() => importMusic(folders)}>
+                    Rescan all
+                  </button>
+                )}
+              </Row>
               <h3>Analysis</h3>
               <Row label="BPM range" hint="DnB crates: 140–190">
                 <input type="number" value={draft.library.bpm_min} onChange={(e) => set((d) => void (d.library.bpm_min = Number(e.target.value)))} />

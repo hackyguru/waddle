@@ -625,7 +625,7 @@ export async function importFilesDialog() {
 /** Pick a folder of music to import. */
 export async function importFolderDialog() {
   const dir = await openDialog({ directory: true, multiple: false, title: "Add a music folder" });
-  if (typeof dir === "string") importMusic([dir]);
+  if (typeof dir === "string") await importMusic([dir]);
 }
 
 let libTimer: number | undefined;
