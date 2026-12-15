@@ -438,6 +438,13 @@ export default function App() {
         e.preventDefault();
         useStore.getState().setShowPrefs(true);
       }
+      // Escape closes the top-most dialog (menus, the palette and the lyrics panel close themselves)
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".stem-menu, .pal-bg, .lyrics-panel, .seg-wave")) {
+        const st = useStore.getState();
+        if (st.showPrefs) st.setShowPrefs(false);
+        else if (st.showConnect) st.setShowConnect(false);
+        else if (useSamplerOpen.getState().open && !(e.target as HTMLElement | null)?.closest?.("input, textarea")) useSamplerOpen.setState({ open: false });
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
