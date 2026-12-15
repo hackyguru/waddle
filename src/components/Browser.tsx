@@ -868,7 +868,25 @@ export function Browser() {
             label="New set"
             ask="Clear played?"
             title="Start a new set — clears the played list and the set timer"
-            run={() => api.historyClear().then(() => toast("New set"))}
+            run={async () => {
+              // the old set can still be kept, from the toast
+              const ids = [...new Set(useStore.getState().ui?.history ?? [])];
+              const name = `Set ${new Date().toLocaleDateString([], { month: "short", day: "numeric" })}`;
+              await api.historyClear();
+              toast(
+                "New set",
+                ids.length > 1
+                  ? {
+                      label: "Save the last one",
+                      run: () =>
+                        api
+                          .playlistCreate(name, { tracks: ids })
+                          .then((id) => toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) })),
+                    }
+                  : undefined,
+                8000,
+              );
+            }}
           />
         )}
         {view === "queue" && rows.length > 2 && (
