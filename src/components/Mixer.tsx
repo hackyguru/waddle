@@ -4,6 +4,25 @@ import { api, camelotCompatible, Param, shiftCamelot, toast, useStore } from "..
 import { THEME } from "../lib/theme";
 import { Icon, Popover } from "./ui";
 
+/** Seconds until an armed transition fires, from the outgoing deck's beat. */
+function MixCountdown({ bar }: { bar: number }) {
+  const secs = useStore((s) => {
+    const e = s.ui?.engine;
+    const tr = e?.transition;
+    if (!e || !tr || tr.state !== "armed") return null;
+    const d = e.decks[tr.from_deck];
+    if (!d.playing || d.bpm <= 0) return null;
+    return Math.max(0, Math.ceil(((tr.trigger_beat - d.beat) * 60) / d.bpm));
+  });
+  if (secs == null) return <span className="mix-count">bar {bar}</span>;
+  const m = Math.floor(secs / 60);
+  return (
+    <span className={`mix-count ${secs <= 8 ? "soon" : ""}`} title="Until the mix starts">
+      {m}:{String(secs % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
 function Knob({
   value,
   min = 0,
@@ -309,18 +328,20 @@ export function Mixer() {
       <div className="mix-status" data-ai="mixer">
         {tr ? (
           <>
-            <div className="mix-style">
+            <div className="mix-style" title={tr.state === "armed" ? `Starts on bar ${Math.floor(tr.trigger_beat / 4) + 1}` : undefined}>
               {tr.style.replace("_", " ")}
-              {tr.state === "armed" && ` · bar ${Math.floor(tr.trigger_beat / 4) + 1}`}
             </div>
+            {tr.state === "armed" && <MixCountdown bar={Math.floor(tr.trigger_beat / 4) + 1} />}
             {tr.state === "armed" && (
               <button className="mix-sooner" onClick={() => quickTransition()} title="Mix on the next phrase instead (T)">
                 Sooner
               </button>
             )}
-            <div className="mix-bar">
-              <div style={{ width: `${tr.progress * 100}%` }} />
-            </div>
+            {tr.state === "running" && (
+              <div className="mix-bar">
+                <div style={{ width: `${tr.progress * 100}%` }} />
+              </div>
+            )}
           </>
         ) : (
           <QuickTransition />

@@ -6247,3 +6247,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .rec-menu button > svg { color: var(--dim2); flex: none; }
 .rec-menu button { gap: 10px; }
 .rec-menu button > .icon, .rec-menu button > svg { margin-right: 0; }
+
+/* armed transition: time until it fires */
+.mix-count { font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dim2); }
+.mix-count.soon { color: var(--amber); animation: pulse 1s ease-in-out infinite; }
