@@ -67,6 +67,22 @@ function SetFlow() {
   );
 }
 
+/** One search word: text anywhere, or "170-175" (BPM range), "174" (about that BPM), "4*" (rated 4+). */
+function wordMatches(w: string, t: Track, hay: string): boolean {
+  const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
+  if (range && t.bpm) {
+    const [lo, hi] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
+    return t.bpm >= lo - 0.5 && t.bpm <= hi + 0.5;
+  }
+  const stars = /^([1-5])\*$/.exec(w);
+  if (stars) return (t.rating ?? 0) >= Number(stars[1]);
+  if (/^\d{2,3}$/.test(w) && t.bpm) {
+    const n = Number(w);
+    if (n >= 60 && n <= 220 && Math.abs(t.bpm - n) <= 2) return true;
+  }
+  return hay.includes(w);
+}
+
 /** Stars for a song, shown straight away and saved in the background. */
 function rate(id: number, v: number) {
   useStore.setState((s) => {
@@ -356,7 +372,7 @@ export function Browser() {
     if (words.length) {
       list = list.filter(([t]) => {
         const hay = `${t.title} ${t.artist} ${t.album} ${t.genre} ${t.camelot ?? ""} ${t.path}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
+        return words.every((w) => wordMatches(w, t, hay));
       });
     }
     if (match.bpm && ref) list = list.filter(([t]) => t.id !== ref.id && bpmClose(t.bpm, ref.bpm));
@@ -502,6 +518,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n4*  rated 4 stars or more"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
