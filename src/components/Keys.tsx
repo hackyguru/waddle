@@ -9,22 +9,37 @@ import { useLayout } from "../lib/layout";
 export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
 /** Keyboard DJing: home-row keys for each deck, held cue like a CDJ. */
-export const SHORTCUTS: [string, string][] = [
-  ["F", "Play / pause deck 1"],
-  ["J", "Play / pause deck 2"],
-  ["D", "Cue deck 1 (hold)"],
-  ["K", "Cue deck 2 (hold)"],
-  ["S", "Sync deck 1"],
-  ["L", "Sync deck 2"],
-  ["T", "Quick transition"],
-  ["↑ ↓", "Move through the library"],
-  ["⏎", "Load the selected song"],
-  ["1–5", "Rate the selected song (0 clears)"],
-  ["H", "Hide / show the library"],
-  ["⌘K", "Search songs and actions"],
-  ["⌘F", "Search the library"],
-  ["⌘,", "Preferences"],
-  ["?", "These shortcuts"],
+export const SHORTCUTS: [string, [string, string][]][] = [
+  [
+    "Decks",
+    [
+      ["F", "Play / pause deck 1"],
+      ["J", "Play / pause deck 2"],
+      ["D", "Cue deck 1 (hold)"],
+      ["K", "Cue deck 2 (hold)"],
+      ["S", "Sync deck 1"],
+      ["L", "Sync deck 2"],
+      ["T", "Quick transition"],
+    ],
+  ],
+  [
+    "Library",
+    [
+      ["↑ ↓", "Move through songs"],
+      ["⏎", "Load the selected song"],
+      ["1–5", "Rate it (0 clears)"],
+      ["⌘F", "Search the library"],
+      ["H", "Hide / show the library"],
+    ],
+  ],
+  [
+    "App",
+    [
+      ["⌘K", "Search everything"],
+      ["⌘,", "Preferences"],
+      ["?", "These shortcuts"],
+    ],
+  ],
 ];
 
 /** Text entry has the keyboard; sliders, checkboxes and buttons don't. */
@@ -59,7 +74,7 @@ export function useDeckKeys() {
       // with ⌘ / Ctrl held macOS never sends the letter's keyup: let go of any held cue now
       if (e.key === "Meta" || e.key === "Control") releaseAll();
       // ⌘F: the library search
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !overlayOpen()) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !overlayOpen() && !useKeysHelp.getState().open) {
         e.preventDefault();
         useLayout.setState({ lib: true });
         const st = useStore.getState();
@@ -138,11 +153,16 @@ export function KeysHelp() {
     <div className="pal-bg" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="pal keys-help">
         <div className="keys-head">Keyboard</div>
-        <div className="keys-grid">
-          {SHORTCUTS.map(([k, what]) => (
-            <div key={k} className="keys-row">
-              <kbd>{k}</kbd>
-              <span>{what}</span>
+        <div className="keys-cols">
+          {SHORTCUTS.map(([group, list]) => (
+            <div key={group} className="keys-grid">
+              <div className="keys-group">{group}</div>
+              {list.map(([k, what]) => (
+                <div key={k} className="keys-row">
+                  <kbd>{k}</kbd>
+                  <span>{what}</span>
+                </div>
+              ))}
             </div>
           ))}
         </div>

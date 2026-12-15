@@ -188,9 +188,16 @@ fn queue_set(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
 /// A new set: forget what's been played (the AI may pick those songs again).
 #[tauri::command]
 fn history_clear(core: CoreState) {
+    // the song on air now opens the new set
+    let st = core.engine.status();
+    let md = &st.decks[st.master];
+    let on_air = md.track_id.filter(|_| md.playing);
     let mut dj = core.dj.lock();
     dj.history.clear();
     dj.history_at.clear();
+    if let Some(id) = on_air {
+        dj.played(id);
+    }
 }
 
 #[tauri::command]

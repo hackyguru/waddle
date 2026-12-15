@@ -130,24 +130,23 @@ async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
 async function drop(target: string, p: DragPayload) {
   const [kind, d, i] = target.split(":");
   if (kind === "pl") return dropOnPlaylist(Number(d), i != null ? Number(i) : null, p);
-  if (kind === "aiq") {
-    // onto the AI Queue in the sidebar: to the end of the queue
+  if (kind === "ai" || kind === "aiq") {
+    // onto the AI DJ: plays next in the set (or joins the queue when no set is playing);
+    // onto AI Queue in the sidebar: to the end of the queue. A song from a deck's Up next moves.
     try {
-      const id = p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
+      const st = useStore.getState();
+      const id =
+        p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : st.ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
       if (id == null) return;
-      await api.queueAdd([id]);
-      toast(`${useStore.getState().byId.get(id)?.title ?? "Song"} added to the AI queue`);
-    } catch (e) {
-      toast(String(e));
-    }
-    return;
-  }
-  if (kind === "ai") {
-    // onto the AI DJ: it plays next in the set
-    try {
-      const id = p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
-      if (id == null) return;
-      toast(await api.playNext(id, false), undefined, 6000);
+      const name = st.byId.get(id)?.title ?? "Song";
+      const live = !!st.ui?.engine.decks.some((x) => x.playing);
+      if (kind === "ai" && live) toast(await api.playNext(id, false), undefined, 6000);
+      else {
+        const q = await api.queueAdd([id]);
+        if (!q.includes(id)) return toast(`${name} is already playing`);
+        toast(`${name} added to the AI queue`);
+      }
+      if (p.kind === "qitem") await api.deckQueueRemove(p.deck, p.uid);
     } catch (e) {
       toast(String(e));
     }

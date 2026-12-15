@@ -607,8 +607,8 @@ export function Browser() {
             title="Save these songs as a playlist"
             onRun={async () => {
               const name = `Set ${new Date().toLocaleDateString([], { month: "short", day: "numeric" })}`;
-              // each song once, in the order it was first played
-              const ids = [...new Set(rows.map((t) => t.id))];
+              // the whole set, each song once, in the order it was first played (not the filtered view)
+              const ids = [...new Set(useStore.getState().ui?.history ?? [])];
               const id = await api.playlistCreate(name, { tracks: ids });
               toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
             }}

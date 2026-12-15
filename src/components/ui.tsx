@@ -121,6 +121,8 @@ export function pressable(onPress: () => void, role: "button" | "tab" = "button"
   return {
     role,
     tabIndex: 0,
+    // a mouse click shouldn't take the keyboard focus (Enter would then press this, not load the song)
+    onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault(),
     onKeyDown: (e: RKeyboardEvent) => {
       if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
         e.preventDefault();

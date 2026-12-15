@@ -6392,3 +6392,8 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stem-menu .lf-row button.lp-chip:not(.on) { background: rgba(255, 255, 255, 0.05); }
 .stem-menu .lf-row button.lp-chip:not(.on):hover { background: rgba(255, 255, 255, 0.1); }
 .stem-menu .lf-row button.lp-chip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-text); }
+.keys-help { width: min(640px, calc(100vw - 40px)); }
+.keys-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px 22px; }
+.keys-group { font-size: 10.5px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; }
+.keys-cols .keys-grid { align-content: start; }
+.keys-help { width: min(700px, calc(100vw - 40px)); }

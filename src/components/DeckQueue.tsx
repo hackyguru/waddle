@@ -19,13 +19,13 @@ function segText(it: { start_bar: number | null; end_bar: number | null; label: 
   return it.label ? `${it.label} · ${bars}` : bars;
 }
 
-function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
+function Row({ deck, it, i, prevId }: { deck: number; it: DeckQueueItem; i: number; prevId: number | null }) {
   const t = useStore((s) => s.byId.get(it.track_id));
   const over = useDropOver(`queue:${deck}:${i}`);
   const art = useArtwork(it.track_id);
-  // does it mix with the song it follows? (the one on this deck now)
+  // does it mix with the song it follows? (the one before it in the queue, else the one on the deck)
   const cur = useStore((s) => {
-    const id = s.ui?.engine.decks[deck].track_id;
+    const id = prevId ?? s.ui?.engine.decks[deck].track_id;
     return id != null ? s.byId.get(id) : undefined;
   });
   const bpmFit = t?.bpm && cur?.bpm ? (bpmClose(t.bpm, cur.bpm) ? "fit" : "nofit") : "";
@@ -124,7 +124,7 @@ export function DeckQueue({ deck }: { deck: number }) {
       {items.length > 0 && (
         <div className="dq-list">
           {items.map((it, i) => (
-            <Row key={it.uid} deck={deck} it={it} i={i} />
+            <Row key={it.uid} deck={deck} it={it} i={i} prevId={i > 0 ? items[i - 1].track_id : null} />
           ))}
         </div>
       )}
