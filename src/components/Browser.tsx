@@ -302,6 +302,9 @@ export function Browser() {
   const queue = useMemo(() => (queueKey ? queueKey.split(",").map(Number) : []), [queueKey]);
   const history = useMemo(() => (historyKey ? historyKey.split(",").map(Number) : []), [historyKey]);
   const played = useMemo(() => new Set(history), [history]);
+  // when each played song started (unix secs), aligned with history — only if the lengths agree
+  const atKey = useStore((s) => (s.ui?.history_at?.length === s.ui?.history.length ? (s.ui?.history_at ?? []).join(",") : ""));
+  const historyAt = useMemo(() => (atKey ? atKey.split(",").map(Number) : null), [atKey]);
   const playA = useStore((s) => s.ui?.engine.decks[0].track_id ?? null);
   const playB = useStore((s) => s.ui?.engine.decks[1].track_id ?? null);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
@@ -489,7 +492,7 @@ export function Browser() {
       {(view === "queue" || view === "history") && <SetFlow />}
       <div className="table">
         <div className="tr thead">
-          <div className="th idx">#</div>
+          <div className={`th idx ${view === "history" && historyAt ? "at" : ""}`}>{view === "history" && historyAt ? "Time" : "#"}</div>
           {header("title", "Title", "grow")}
           {header("artist", "Artist", "grow")}
           {header("genre", "Genre", "genre")}
@@ -529,6 +532,7 @@ export function Browser() {
               const src = srcIdx[idx];
               const playing = t.id === playA || t.id === playB;
               const wasPlayed = !playing && view !== "history" && played.has(t.id);
+              const startedAt = view === "history" && historyAt?.[src] ? new Date(historyAt[src] * 1000) : null;
               // against what's playing: does it mix? (only once a song is loaded to compare with)
               const other = ref && t.id !== ref.id && t.status === "ok";
               const bpmFit = other ? (bpmClose(t.bpm, ref.bpm) ? "fit" : "nofit") : "";
@@ -556,7 +560,9 @@ export function Browser() {
                   data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
                   onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx: src } : undefined })}
                 >
-                  <div className="td idx">{playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : idx + 1}</div>
+                  <div className={`td idx ${startedAt ? "at" : ""}`} title={startedAt ? `Started ${startedAt.toLocaleTimeString()}` : undefined}>
+                    {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
+                  </div>
                   <div className="td grow title-cell">
                     <span className="t-title">{t.title}</span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}

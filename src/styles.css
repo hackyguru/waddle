@@ -6140,3 +6140,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   transition: opacity 0.12s;
   z-index: 4;
 }
+
+/* Played view: start time in the # column */
+.td.idx.at { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--dim2, var(--dim)); }
+.idx.at { width: 48px; text-overflow: clip; }
