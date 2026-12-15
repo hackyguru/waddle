@@ -74,6 +74,8 @@ function wordMatches(w: string, t: Track, hay: string): boolean {
     const [lo, hi] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
     return t.bpm >= lo - 0.5 && t.bpm <= hi + 0.5;
   }
+  const key = /^~(\d{1,2}[ab])$/.exec(w);
+  if (key) return camelotCompatible(key[1].toUpperCase(), t.camelot);
   const stars = /^([1-5])\*$/.exec(w);
   if (stars) return (t.rating ?? 0) >= Number(stars[1]);
   if (/^\d{2,3}$/.test(w) && t.bpm) {
@@ -541,7 +543,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n4*  rated 4 stars or more"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -774,6 +776,20 @@ export function Browser() {
                   <Icon name="zap" />
                   Mix into the AI set now
                 </button>
+                {t.bpm ? (
+                  <button
+                    onClick={run(() => {
+                      // close in tempo (±3%) and in a key that fits
+                      const lo = Math.floor(t.bpm! * 0.97);
+                      const hi = Math.ceil(t.bpm! * 1.03);
+                      useStore.setState({ view: "collection", search: `${lo}-${hi}${t.camelot ? ` ~${t.camelot}` : ""}` });
+                      setMatch({ bpm: false, key: false });
+                    })}
+                  >
+                    <Icon name="search" />
+                    Songs that mix with this
+                  </button>
+                ) : null}
                 <div className="sm-sep" />
                 {manualPl && (
                   <button
