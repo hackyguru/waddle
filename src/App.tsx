@@ -155,7 +155,7 @@ function TopBar() {
   const master = ui ? ui.engine.decks[ui.engine.master] : null;
   const tr = ui?.engine.transition;
   return (
-    <div className="topbar">
+    <div className="topbar" data-tauri-drag-region>
       <div className="brand">
         <img src="/penguin.svg" alt="" />
         <span>Waddle</span>
