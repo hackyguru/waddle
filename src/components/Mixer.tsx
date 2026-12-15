@@ -365,6 +365,11 @@ export function Mixer() {
   const hasCue = useStore((s) => !!s.ui?.engine.cue_out);
   const tr = useStore((s) => s.ui?.engine.transition);
   const ref = useRef<HTMLDivElement>(null);
+  const liveX = useLive(xf);
+  const nudgeX = (dv: number) => {
+    const v = Math.max(-1, Math.min(1, liveX.get() + dv));
+    api.setCrossfader(liveX.set(Math.abs(v) < 0.02 ? 0 : v));
+  };
   const setX = (clientX: number) => {
     const r = ref.current!.getBoundingClientRect();
     const v = ((clientX - r.left) / r.width) * 2 - 1;
@@ -415,6 +420,22 @@ export function Mixer() {
         }}
         onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && setX(e.clientX)}
         onDoubleClick={() => api.setCrossfader(0)}
+        onMouseDown={(e) => e.preventDefault()}
+        onWheel={(e) => nudgeX((e.deltaX || e.deltaY) / 400)}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 0.02 : 0.1;
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") nudgeX(step);
+          else if (e.key === "ArrowLeft" || e.key === "ArrowDown") nudgeX(-step);
+          else return;
+          e.preventDefault();
+        }}
+        role="slider"
+        tabIndex={0}
+        aria-label="Crossfader"
+        aria-valuemin={-1}
+        aria-valuemax={1}
+        aria-valuenow={Math.round(xf * 100) / 100}
+        title="Crossfader (double-click: centre)"
       >
         <div className="xfader-track" />
         <div className="xfader-cap" style={{ left: `calc(${(xf + 1) * 50}% - 9px)` }} />
