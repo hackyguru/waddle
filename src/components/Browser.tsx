@@ -32,8 +32,9 @@ const plOf = (v: View) => (v.startsWith("pl:") ? Number(v.slice(3)) : null);
 function totalLen(rows: Track[], short = false) {
   const s = rows.reduce((a, t) => a + (t.duration || 0), 0);
   if (!s) return undefined;
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  const mins = Math.round(s / 60);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
   const txt = h ? `${h} h ${m} min` : `${Math.max(1, m)} min`;
   return short ? txt : `Plays for ${txt}`;
 }
@@ -545,7 +546,7 @@ export function Browser() {
         return;
       }
       // Q: the selected song(s) go to the AI queue
-      if (e.code === "KeyQ" && !e.shiftKey && !inSearch) {
+      if (e.code === "KeyQ" && !e.shiftKey && !inSearch && view !== "queue") {
         const ids = multi.length ? multi : cur >= 0 ? [rows[cur].id] : [];
         if (!ids.length || e.repeat) return;
         e.preventDefault();

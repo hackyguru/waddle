@@ -6448,10 +6448,10 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .decks > .deck::after {
   content: "";
   position: sticky;
-  bottom: -12px;
+  bottom: 0;
   flex: none;
-  height: 24px;
-  margin: -10px -14px -24px;
+  height: 12px;
+  margin: -10px -14px -12px;
   background: linear-gradient(to bottom, transparent, var(--surface) 85%);
   pointer-events: none;
   z-index: 3;
