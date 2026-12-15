@@ -1102,7 +1102,7 @@ export function Browser() {
                       const why = prev ? hardMix(prev, t) : null;
                       return why && <span className="jump" title={`Hard mix from “${prev!.title}”: ${why}`} />;
                     })()}
-                    <span className="t-title" title={[t.title, t.artist, t.album, playedLine(t)].filter(Boolean).join("\n")}>
+                    <span className="t-title" title={[t.title, t.artist, t.album, playedLine(t), t.added ? `Added ${new Date(t.added * 1000).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}` : ""].filter(Boolean).join("\n")}>
                       <Hl text={t.title} words={hlWords} />
                     </span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
