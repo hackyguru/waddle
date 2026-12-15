@@ -6,7 +6,7 @@ import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
-import { api, bpmClose, camelotCompatible, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, hardMix, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -972,6 +972,11 @@ export function Browser() {
                     {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
                   </div>
                   <div className="td grow title-cell">
+                    {view === "queue" && !playing && (() => {
+                      const prev = idx > 0 ? rows[idx - 1] : ref ? byId.get(ref.id) : undefined;
+                      const why = prev ? hardMix(prev, t) : null;
+                      return why && <span className="jump" title={`Hard mix from “${prev!.title}”: ${why}`} />;
+                    })()}
                     <span className="t-title" title={[t.title, t.artist, t.album].filter(Boolean).join("\n")}>
                       <Hl text={t.title} words={hlWords} />
                     </span>

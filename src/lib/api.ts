@@ -801,3 +801,11 @@ export function smoothOrder<T>(items: T[], track: (x: T) => Track | undefined, f
   }
   return out;
 }
+
+/** Why going from a to b is a hard mix (a big tempo gap and / or clashing keys), or null when it's easy enough. */
+export function hardMix(a: Track, b: Track): string | null {
+  const gap = a.bpm && b.bpm ? Math.min(...[b.bpm, b.bpm * 2, b.bpm / 2].map((x) => Math.abs(x / a.bpm! - 1) * 100)) : 0;
+  const clash = !!(a.camelot && b.camelot && !camelotCompatible(a.camelot, b.camelot));
+  const why = [gap > 8 && `${Math.round(gap)}% tempo gap`, clash && `${a.camelot} → ${b.camelot} keys clash`].filter(Boolean);
+  return gap > 8 || (clash && gap > 3) ? why.join(", ") : null;
+}

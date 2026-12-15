@@ -6496,3 +6496,14 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stars:hover span:has(~ span:hover) { color: var(--amber); }
 .now-card .reveal { cursor: pointer; transition: color 0.12s; } .now-card .reveal:hover { color: var(--accent-text); }
 .dq-title.reveal { cursor: pointer; } .dq-title.reveal:hover { color: var(--accent-text); }
+
+/* queue: a hard mix from the song before (tempo gap / key clash) */
+.title-cell .jump {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f5a524;
+  margin: 0 1px;
+  box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.15);
+}
