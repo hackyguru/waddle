@@ -5987,3 +5987,12 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 button.match { border: 0; font: inherit; font-size: 10.5px; cursor: pointer; }
 button.match:disabled { cursor: default; opacity: 1; }
 button.match:not(:disabled):hover { filter: brightness(1.25); }
+@media (max-height: 780px) {
+  .channel { gap: 4px; }
+  .ch-knobs { gap: 0 4px; }
+  .ch-knobs .knob svg { width: 30px; height: 30px; }
+  .ch-knobs .knob-label { font-size: 9px; margin-top: -3px; }
+  .ch-row .echo-led, .ch-row .pfl { height: 20px; }
+  .ch-label .ch-num { width: 18px; height: 18px; font-size: 10px; }
+  .mixer { gap: 6px; }
+}
