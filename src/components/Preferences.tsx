@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
+import { ACCENTS, useAppearance } from "../lib/appearance";
+import { useLayout } from "../lib/layout";
 import { api, ControllerStatus, DeviceInfo, MidiAction, Settings, toast, useStore } from "../lib/api";
 
-type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "about";
+type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "look" | "about";
 
 const BUFFER_SIZES = [64, 128, 256, 512, 1024, 2048];
 const STYLES = ["bass_swap", "blend", "filter_sweep", "echo_out", "cut"];
@@ -131,6 +133,7 @@ export function Preferences() {
               ["mixing", "Mixing"],
               ["library", "Library"],
               ["ai", "AI DJ"],
+              ["look", "Appearance"],
               ["about", "About"],
             ] as [Tab, string][]
           ).map(([t, l]) => (
@@ -416,6 +419,7 @@ export function Preferences() {
             </>
           )}
 
+          {tab === "look" && <Appearance />}
           {tab === "about" && <About />}
 
           <div className="prefs-footer">
@@ -459,5 +463,32 @@ function About() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Accent colour and layout choices: they apply straight away, no Apply needed. */
+function Appearance() {
+  const accent = useAppearance((s) => s.accent);
+  const waves = useLayout((s) => s.waves);
+  return (
+    <>
+      <h3>Look</h3>
+      <Row label="Accent">
+        <div className="accent-swatches">
+          {Object.entries(ACCENTS).map(([name, [c]]) => (
+            <button
+              key={name}
+              className={`accent-swatch ${accent === name ? "on" : ""}`}
+              style={{ background: c }}
+              title={name}
+              onClick={() => useAppearance.setState({ accent: name })}
+            />
+          ))}
+        </div>
+      </Row>
+      <Row label="Big waveforms">
+        <Toggle on={waves} onChange={(v) => useLayout.setState({ waves: v })} />
+      </Row>
+    </>
   );
 }

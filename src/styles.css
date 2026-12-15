@@ -19,7 +19,7 @@
   --accent: #8b7cff;
   --accent-hi: #a397ff;
   --accent-text: #b9b0ff;
-  --sel: rgba(139, 124, 255, 0.14);
+  --sel: color-mix(in srgb, var(--accent) 14%, transparent);
   --amber: #fbbf24;
   --ok: #34d399;
   --warn: #f87171;
@@ -129,9 +129,9 @@ button {
   text-transform: uppercase;
 }
 .pill.auto {
-  background: rgba(139, 124, 255, 0.15);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent-text);
-  border: 1px solid rgba(139, 124, 255, 0.4);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .pill.mixing {
   background: rgba(251, 191, 36, 0.15);
@@ -245,7 +245,7 @@ button {
   color: #111;
 }
 .badge.ai {
-  background: rgba(139, 124, 255, 0.2);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: var(--accent-text);
 }
 .badge.out {
@@ -582,7 +582,7 @@ button {
   border-radius: 14px;
   padding: 36px 56px;
   text-align: center;
-  background: rgba(139, 124, 255, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .drop-title {
   font-size: 20px;
@@ -600,7 +600,7 @@ button {
 .spinner {
   width: 10px;
   height: 10px;
-  border: 2px solid rgba(139, 124, 255, 0.3);
+  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -2840,13 +2840,13 @@ button.ok {
 }
 .fx-level {
   width: 90px;
-  accent-color: #b07cff;
+  accent-color: var(--accent);
 }
 .pbtn.fx-on {
   min-width: 40px;
 }
 .pbtn.fx-on.on {
-  background: #b07cff;
+  background: var(--accent);
   color: #111;
 }
 .rec-btn {
@@ -3603,8 +3603,8 @@ button.ok {
   border: 1px solid #263750;
   background: linear-gradient(
     135deg,
-    rgba(139, 124, 255, 0.12),
-    rgba(139, 124, 255, 0.03)
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    color-mix(in srgb, var(--accent) 3%, transparent)
   );
   border-radius: 10px;
   flex: none;
@@ -3619,7 +3619,7 @@ button.ok {
   letter-spacing: 0.06em;
   padding: 1px 6px;
   border-radius: 8px;
-  background: rgba(139, 124, 255, 0.18);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: #9cc8ff;
 }
 .next-track {
@@ -3669,7 +3669,7 @@ button.ok {
   background: linear-gradient(180deg, #3592ff, #2a7ef0);
   color: #fff;
   border-bottom-right-radius: 4px;
-  box-shadow: 0 2px 8px rgba(139, 124, 255, 0.18);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .bubble.ai {
   align-self: flex-start;
@@ -3883,7 +3883,7 @@ button.ok {
   line-height: 1.35;
 }
 .preset:hover {
-  border-color: rgba(139, 124, 255, 0.55);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: #1b2330;
 }
 
@@ -3937,8 +3937,8 @@ button.ok {
     box-shadow 0.15s;
 }
 .input-wrap:focus-within {
-  border-color: rgba(139, 124, 255, 0.7);
-  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.12);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .composer .input-wrap textarea {
   flex: 1;
@@ -4001,7 +4001,7 @@ button.ok {
   background:
     radial-gradient(
       1200px 500px at 50% -200px,
-      rgba(139, 124, 255, 0.07),
+      color-mix(in srgb, var(--accent) 7%, transparent),
       transparent 70%
     ),
     var(--bg);
@@ -4319,7 +4319,7 @@ button.ok {
 }
 .search:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(139, 124, 255, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .thead {
   background: transparent;
@@ -4670,7 +4670,7 @@ input[type="range"] {
   color: var(--yellow);
 }
 .badge.ai {
-  background: rgba(139, 124, 255, 0.16);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent-text);
 }
 .badge.out {
@@ -4822,7 +4822,7 @@ input[type="range"] {
 /* ---- AI DJ chat: your messages in the accent, the DJ's voice as a calm card */
 .bubble.you {
   background: var(--accent);
-  box-shadow: 0 4px 16px rgba(139, 124, 255, 0.22);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .bubble.ai {
   background: var(--raised);
@@ -5037,7 +5037,7 @@ input[type="range"] {
 .next-card {
   margin: 8px 10px 0;
   border-radius: var(--r-md);
-  border-color: rgba(139, 124, 255, 0.25);
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 
 /* slightly slimmer big waveforms, so the library and AI DJ get more room */
@@ -5178,7 +5178,7 @@ input[type="range"] {
   background: var(--raised);
   box-shadow:
     0 0 0 1px var(--line),
-    0 12px 40px rgba(139, 124, 255, 0.18);
+    0 12px 40px color-mix(in srgb, var(--accent) 18%, transparent);
   margin-bottom: 14px;
 }
 .about-name {
@@ -5667,7 +5667,7 @@ kbd {
   color: var(--dim2);
   flex: none;
 }
-.pal-ic.ai { background: rgba(139, 124, 255, 0.16); color: var(--accent-text); }
+.pal-ic.ai { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .pal-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .pal-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .pal-title i { font-style: normal; color: var(--accent-text); }
@@ -5818,11 +5818,11 @@ kbd {
   border: 0;
   border-radius: 999px;
   padding: 5px 12px;
-  background: rgba(139, 124, 255, 0.18);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent-text);
   flex: none;
 }
-.toast-action:hover { background: rgba(139, 124, 255, 0.3); }
+.toast-action:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 .keys-help { width: min(420px, calc(100vw - 40px)); padding: 16px 18px 18px; }
 .keys-head { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .keys-grid { display: grid; gap: 8px; }
@@ -5925,3 +5925,16 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.12); }
 input[type="range"]:disabled { opacity: 0.4; cursor: default; }
+.accent-swatches { display: flex; gap: 8px; }
+.accent-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.accent-swatch:hover { transform: scale(1.1); }
+.accent-swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; color: var(--text); }
+.prefs-footer { background: var(--surface); border-top: 1px solid rgba(255, 255, 255, 0.05); }
