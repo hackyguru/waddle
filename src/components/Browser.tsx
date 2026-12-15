@@ -6,7 +6,7 @@ import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
-import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -553,6 +553,17 @@ export function Browser() {
     // the button only flashes ✓ when the song actually landed
     if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
+  /** When a queued song should come on, roughly: the song on air, then the ones ahead of it. */
+  const queueEta = (at: number) => {
+    const st = useStore.getState();
+    const e = st.ui?.engine;
+    const m = e?.decks[e.master];
+    if (!m?.playing || !m.track_id) return undefined;
+    let secs = Math.max(0, (m.duration - livePos(e!.master)) / (m.rate || 1));
+    for (const id of (queue ?? []).slice(0, at)) secs += st.byId.get(id)?.duration ?? 0;
+    const when = new Date(Date.now() + secs * 1000);
+    return `Around ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
   const hlWords = useMemo(() => plainWords(search), [search]);
   // a song that failed analysis: why (shown in its menu)
@@ -930,7 +941,9 @@ export function Browser() {
                         ? `Started ${startedAt.toLocaleTimeString()}`
                         : wasPlayed && playedAt.has(t.id)
                           ? `Played at ${new Date(playedAt.get(t.id)! * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                          : undefined
+                          : view === "queue"
+                            ? queueEta(src)
+                            : undefined
                     }
                   >
                     {playing ? <Icon name="play" size={10} /> : wasPlayed ? <Icon name="check" size={11} /> : startedAt ? startedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : idx + 1}
