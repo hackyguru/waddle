@@ -388,6 +388,8 @@ export const api = {
   saveSettings: (settings: Settings) => invoke<AudioInfo | null>("save_settings", { settings }),
   listAudioDevices: () => invoke<DeviceInfo[]>("list_audio_devices"),
   reanalyzeAll: () => invoke<number>("reanalyze_all"),
+  trackProblem: (id: number) => invoke<string | null>("track_problem", { id }),
+  retryTrack: (id: number) => invoke<void>("retry_track", { id }),
   controllerStatus: () => invoke<ControllerStatus>("controller_status"),
   controllerReconnect: () => invoke<void>("controller_reconnect"),
   midiLearn: (action: MidiAction, deck: number, index = 0) => invoke<void>("midi_learn", { action, deck, index }),

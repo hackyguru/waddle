@@ -785,6 +785,22 @@ async fn undo_audio_switch(core: CoreState<'_>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || core.undo_audio_switch()).await.map_err(err)?.map_err(err)
 }
 
+/// Why a song couldn't be analyzed.
+#[tauri::command]
+fn track_problem(core: CoreState, id: i64) -> Option<String> {
+    core.lib.track_error(id)
+}
+
+/// Analyze a song that failed again.
+#[tauri::command]
+fn retry_track(core: CoreState, id: i64) -> Result<(), String> {
+    core.lib.retry(id).map_err(err)?;
+    core.refresh_counts();
+    core.start_analysis();
+    let _ = core.app.emit("library://changed", ());
+    Ok(())
+}
+
 #[tauri::command]
 fn reanalyze_all(core: CoreState) -> Result<usize, String> {
     let n = core.lib.reanalyze_all().map_err(err)?;
@@ -1026,6 +1042,8 @@ pub fn run() {
             reveal_track,
             export_m3u,
             import_m3u,
+            track_problem,
+            retry_track,
             start_set,
             stop_set,
             skip,

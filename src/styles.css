@@ -6477,3 +6477,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .decks.fill > .deck > .deck-wave { flex: 1 1 0; min-height: 84px; max-height: 320px; display: flex; flex-direction: column; }
 .decks.fill > .deck > .deck-wave > .overview-wave { flex: 1 1 0; min-height: 84px; height: auto; }
 .decks.fill > .deck > .deck-queue { height: 114px; }
+/* a song that failed analysis: the reason, at the top of its menu */
+.stem-menu .sm-problem { display: flex; gap: 8px; align-items: flex-start; padding: 6px 10px 8px; font-size: 12px; line-height: 1.4; color: #fca5a5; }
+.stem-menu .sm-problem svg { flex: none; margin-top: 2px; }
+.stem-menu .sm-problem span { overflow-wrap: anywhere; }

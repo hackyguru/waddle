@@ -514,6 +514,12 @@ export function Browser() {
     if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
+  // a song that failed analysis: why (shown in its menu)
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    setProblem(null);
+    if (menu?.t.status === "error") api.trackProblem(menu.t.id).then((p) => setProblem(p || null)).catch(() => {});
+  }, [menu]);
   // right-click the header: choose which columns show
   const hiddenCols = useLayout((s) => s.hidden);
   const [colMenu, setColMenu] = useState<{ x: number; y: number } | null>(null);
@@ -970,6 +976,19 @@ export function Browser() {
             };
             return (
               <>
+                {t.status === "error" && (
+                  <>
+                    <div className="sm-problem">
+                      <Icon name="alert" size={13} />
+                      <span>{problem ?? "Couldn't analyze this song"}</span>
+                    </div>
+                    <button onClick={run(() => api.retryTrack(t.id).then(() => toast(`Analyzing ${t.title} again`)).catch((err) => toast(String(err))))}>
+                      <Icon name="loop" />
+                      Try again
+                    </button>
+                    <div className="sm-sep" />
+                  </>
+                )}
                 <button
                   onClick={run(() =>
                     api.playNext(t.id, false).then((m) => toast(m, undefined, 6000)).catch((err) => toast(String(err))),
