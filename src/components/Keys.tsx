@@ -41,8 +41,8 @@ export const SHORTCUTS: [string, [string, string][]][] = [
     [
       ["⌘K", "Search everything"],
       ["⌘,", "Preferences"],
-      ["⌘+ ⌘−", "Bigger / smaller (⌘0 resets)"],
-      ["1–8 Q–I", "Sampler pads (while it’s open)"],
+      ["⌘+ ⌘−", "Interface size (⌘0 resets)"],
+      ["1–8 Q–I", "Sampler pads, when open"],
       ["?", "These shortcuts"],
     ],
   ],
