@@ -481,7 +481,9 @@ export const api = {
   record: (on: boolean) => invoke<string>("record", { on }),
   recordVideo: (on: boolean) => invoke<string>("record_video", { on }),
   cancelVideo: () => invoke<void>("cancel_video"),
-  quickTransition: (style?: string) => invoke<string>("quick_transition", { style: style ?? null }),
+  quickTransition: (style?: string, at?: { deck: number; bar: number }) =>
+    invoke<string>("quick_transition", { style: style ?? null, deck: at?.deck ?? null, atBar: at?.bar ?? null }),
+  cancelQuick: () => invoke<string>("cancel_quick"),
   aiNudge: (kind: "more_energy" | "less_energy" | "surprise") => invoke<string>("ai_nudge", { kind }),
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   setManualRate: (deck: number, rate: number) => invoke<void>("set_manual_rate", { deck, rate }),

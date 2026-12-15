@@ -6763,3 +6763,9 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .ai-rail .ai-rail-grow:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
 .lower:has(> .ai-rail) { grid-template-columns: clamp(140px, 12vw, 200px) minmax(0, 1fr) 48px; }
 @media (max-width: 1250px) { .lower:has(> .ai-rail) { grid-template-columns: 124px minmax(0, 1fr) 48px; } }
+
+/* ---- mix point: the flag placed on a waveform, and its list of transitions */
+.wave-zoom.placing { opacity: 1; }
+.wave-zoom button.on { background: var(--amber); border-color: var(--amber); color: #111; }
+.mix-point-title small { max-width: 250px; overflow: hidden; text-overflow: ellipsis; }
+.mix-cancel { display: inline-grid; place-items: center; padding: 3px 5px; }

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { create } from "zustand";
 import { api, camelotCompatible, Param, shiftCamelot, toast, useStore } from "../lib/api";
+import { pointOn, useMixPoint } from "../lib/mixpoint";
 import { THEME } from "../lib/theme";
 import { Icon, Popover } from "./ui";
 
@@ -299,21 +300,71 @@ const useQuickKind = create<{ kind: string; set: (k: string) => void }>((set) =>
 }));
 
 /** One tap: hand the music to the other deck, in the chosen kind of transition. */
-export function quickTransition(kind?: string) {
+export function quickTransition(kind?: string, now = false) {
+  const decks = useStore.getState().ui?.engine.decks;
+  const p = useMixPoint.getState().point;
+  // a point placed on a playing song, still ahead: the mix starts there
+  const at = !now && p && decks && pointOn(p.deck, decks[p.deck].track_id) && decks[p.deck].playing && ahead(p.bar, decks[p.deck].beat) ? p : undefined;
   api
-    .quickTransition(kind ?? useQuickKind.getState().kind)
-    .then((m) => toast(m, undefined, 6000))
+    .quickTransition(kind ?? useQuickKind.getState().kind, at)
+    .then((m) => {
+      if (at) useMixPoint.setState({ point: null }); // the waveform shows the mix itself now
+      toast(m, undefined, 6000);
+    })
     .catch((e) => toast(String(e)));
+}
+
+const ahead = (bar: number, beat: number) => bar * 4 > beat + 0.1;
+
+/** After placing a point on a waveform (or on a lyric): pick the transition that starts there. */
+export function MixPointMenu() {
+  const { point, menu } = useMixPoint();
+  const { kind, set } = useQuickKind();
+  const d = useStore((s) => (point ? s.ui?.engine.decks[point.deck] : undefined));
+  if (!point || !menu || !d || d.track_id !== point.track) return null;
+  const close = () => useMixPoint.setState({ menu: null });
+  const passed = d.playing && !ahead(point.bar, d.beat);
+  return (
+    <Popover x={menu.x + 105} y={menu.y} width={210} onClose={close}>
+      <div className="sm-title mix-point-title">
+        <b>Mix out at bar {point.bar + 1}</b>
+        {point.line && <small>“{point.line}”</small>}
+      </div>
+      {QUICK_KINDS.map(([k, l, help]) => (
+        <button
+          key={k}
+          className={kind === k ? "on" : ""}
+          disabled={passed}
+          title={passed ? "The song is already past this point" : help}
+          onClick={() => {
+            set(k);
+            close();
+            if (d.playing) quickTransition(k);
+            else toast(`${l} at bar ${point.bar + 1}: press ${l} once deck ${point.deck + 1} plays`);
+          }}
+        >
+          <Icon name={kind === k ? "radioOn" : "radioOff"} size={12} />
+          {l}
+        </button>
+      ))}
+      <button onClick={() => useMixPoint.setState({ point: null, menu: null })}>
+        <Icon name="trash" size={12} />
+        Remove point
+      </button>
+    </Popover>
+  );
 }
 
 function QuickTransition() {
   const decks = useStore((s) => s.ui?.engine.decks);
   const master = useStore((s) => s.ui?.engine.master ?? 0);
   const { kind, set } = useQuickKind();
+  const placed = useMixPoint((s) => s.point);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   if (!decks) return null;
   const playing = decks.map((d) => d.playing && !!d.track_id);
-  const from = playing[0] && playing[1] ? master : playing[0] ? 0 : playing[1] ? 1 : -1;
+  const p = placed && playing[placed.deck] && pointOn(placed.deck, decks[placed.deck].track_id, placed) && ahead(placed.bar, decks[placed.deck].beat) ? placed : null;
+  const from = p ? p.deck : playing[0] && playing[1] ? master : playing[0] ? 0 : playing[1] ? 1 : -1;
   const to = from < 0 ? -1 : 1 - from;
   const name = QUICK_KINDS.find((k) => k[0] === kind)?.[1] ?? "Blend";
   return (
@@ -326,7 +377,7 @@ function QuickTransition() {
         title={from < 0 ? "Play a song to mix from" : `${name} into Deck ${to + 1} (T)`}
       >
         {to === 0 && <Icon name="left" size={13} className="qm-arrow" />}
-        <span>{name}</span>
+        <span>{p ? `${name} at bar ${p.bar + 1}` : name}</span>
         {to === 1 && <Icon name="right" size={13} className="qm-arrow" />}
       </button>
       <button
@@ -367,6 +418,8 @@ export function Mixer() {
   const cueMix = useStore((s) => s.ui?.engine.cue_mix ?? 0.5);
   const hasCue = useStore((s) => !!s.ui?.engine.cue_out);
   const tr = useStore((s) => s.ui?.engine.transition);
+  // the autopilot's own mixes aren't called off here, only one the DJ asked for
+  const placedByDj = useStore((s) => !s.ui?.armed || s.ui.armed.notes === "quick transition");
   const ref = useRef<HTMLDivElement>(null);
   const liveX = useLive(xf);
   const nudgeX = (dv: number) => {
@@ -400,8 +453,13 @@ export function Mixer() {
             </div>
             {tr.state === "armed" && <MixCountdown bar={Math.floor(tr.trigger_beat / 4) + 1} />}
             {tr.state === "armed" && (
-              <button className="mix-sooner" onClick={() => quickTransition()} title="Mix on the next phrase instead (T)">
+              <button className="mix-sooner" onClick={() => quickTransition(undefined, true)} title="Mix on the next phrase instead">
                 Sooner
+              </button>
+            )}
+            {tr.state === "armed" && placedByDj && (
+              <button className="mix-sooner mix-cancel" onClick={() => api.cancelQuick().then((m) => toast(m)).catch((e) => toast(String(e)))} title="Call off this mix" aria-label="Call off this mix">
+                <Icon name="x" size={11} />
               </button>
             )}
             {tr.state === "running" && (

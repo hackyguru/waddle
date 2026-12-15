@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtTime, livePos, LyricHit, LyricsView, toast, useStore } from "../lib/api";
 import { Icon } from "./ui";
 import { rememberLyrics, songOf } from "../lib/lyrics";
+import { placeMixPoint } from "../lib/mixpoint";
 
 /** A song's lyrics, polled while they're being found. `start` = find them now if needed. */
 export function useLyrics(trackId: number | null | undefined, start = false) {
@@ -146,6 +147,18 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
       .finally(() => setBusy(null));
   };
 
+  /** Mix out of the song once this line is sung. */
+  const mixAfter = (end: number, line: string, e: React.MouseEvent) => {
+    placeMixPoint(deck, { lineEnd: end, line }, e.clientX, e.clientY);
+    onClose();
+  };
+  const mixBtn = (end: number, line: string) =>
+    onDeck && (
+      <button className="lp-btn loop" title="Mix out after this line" aria-label="Mix out after this line" onClick={(e) => mixAfter(end, line, e)}>
+        <Icon name="flag" size={12} />
+      </button>
+    );
+
   const pos = onDeck ? livePos(deck) : -1;
   const cur = ly?.lines.findIndex((l) => pos >= l.s - 0.15 && pos < l.e + 0.4) ?? -1;
   useEffect(() => {
@@ -240,6 +253,7 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
                     <Icon name="play" size={10} />
                   </button>
                 )}
+                {mixBtn(h.end_sec, h.words)}
                 <button className={`lp-btn loop ${busy === `h${k}` ? "busy" : ""}`} title={`Loop “${h.words}” on Deck ${deck + 1}, in time with the other deck`} onClick={() => loop({ phrase: q, occurrence: h.occurrence }, `h${k}`)}>
                   <Icon name="loop" size={12} /> Loop
                 </button>
@@ -255,6 +269,7 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
               <span className={`lp-text ${onDeck ? "click" : ""}`} onClick={() => onDeck && api.seek(deck, Math.max(0, l.s - 0.05))} title={onDeck ? "Jump here" : ""}>
                 {l.text}
               </span>
+              {mixBtn(l.e, l.text)}
               <button className={`lp-btn loop ${busy === `l${k}` ? "busy" : ""}`} title={`Loop this line on Deck ${deck + 1}, in time with the other deck`} onClick={() => loop({ startSec: l.s, endSec: l.e }, `l${k}`)}>
                 <Icon name="loop" size={12} />
               </button>

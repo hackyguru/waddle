@@ -1017,12 +1017,13 @@ impl Core {
     /// lets go of its loop and gets its music back as the mix starts. The other deck stops at
     /// the end.
     pub fn mix_to(&self, to: usize, style: automix::Style, bars: Option<f64>, by_ai: bool) -> Result<String> {
-        self.mix_to_at(to, style, bars, false, by_ai)
+        self.mix_to_at(to, style, bars, false, None, by_ai)
     }
 
     /// `mix_to`, optionally waiting for the playing deck's next phrase (8 bars) to start —
     /// the "1" a DJ waits for — when there's room for the whole mix before the song ends.
-    pub fn mix_to_at(&self, to: usize, style: automix::Style, bars: Option<f64>, on_phrase: bool, by_ai: bool) -> Result<String> {
+    /// `at_bar`: start exactly there instead (a mix point the DJ placed).
+    pub fn mix_to_at(&self, to: usize, style: automix::Style, bars: Option<f64>, on_phrase: bool, at_bar: Option<f64>, by_ai: bool) -> Result<String> {
         let to = to.min(1);
         let from = 1 - to;
         let st = self.engine.status();
@@ -1037,6 +1038,12 @@ impl Core {
         let mut plan = automix::auto_plan(&from_t, &to_t, style);
         plan.length_bars = bars;
         plan.source = "user".into();
+        if let Some(at) = at_bar {
+            let (len, swap) = automix::from_point(style, at, fa.bars as f64).ok_or_else(|| anyhow!("that point is too close to the end of the song"))?;
+            plan.length_bars = Some(len);
+            plan.bass_swap_bar = swap;
+            plan.vocal_out = true;
+        }
         let keep_in = td.playing;
         // it comes in from where it's cued (or carries on): resolve the bass swap from there,
         // on a drop if one comes during the mix
@@ -1060,7 +1067,7 @@ impl Core {
         // start on the playing deck's next bar (at least a quarter beat away), or its next phrase
         let next_bar = ((fd.beat + 0.25) / 4.0).ceil() * 4.0;
         let next_phrase = ((fd.beat + 2.0) / 32.0).ceil() * 32.0;
-        c.trigger_beat = if on_phrase && next_phrase / 4.0 + r.length_bars <= fa.bars as f64 { next_phrase } else { next_bar };
+        c.trigger_beat = if let Some(at) = at_bar { at * 4.0 } else if on_phrase && next_phrase / 4.0 + r.length_bars <= fa.bars as f64 { next_phrase } else { next_bar };
         let wait = (c.trigger_beat - fd.beat).max(0.0) * 60.0 / fd.bpm.max(1.0);
         let trigger_bar = c.trigger_beat / 4.0 + 1.0;
         c.keep_in = keep_in;
@@ -2321,7 +2328,7 @@ impl Core {
             bass_swap_bar: None,
             automation: vec![],
             notes: if synced { "requested by you".into() } else { format!("requested by you — {:.0}→{:.0} BPM is too far to beat-match, so it echoes out", master, to.bpm) },
-            source: "user".into(), fx: None, vocal_carry: None, key_shift: None,
+            source: "user".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         {
             let mut dj = self.dj.lock();

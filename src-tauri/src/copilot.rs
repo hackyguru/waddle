@@ -321,6 +321,11 @@ impl Core {
     /// out and stopped. If the other deck has nothing ready, a track that fits is loaded on it
     /// first. Under the autopilot it brings the planned next mix in now.
     pub fn quick_transition(self: &Arc<Self>, kind: Option<automix::Style>) -> Result<String> {
+        self.quick_transition_at(kind, None)
+    }
+
+    /// `quick_transition`, starting on a bar the DJ picked: `at` = (deck, bar of its song).
+    pub fn quick_transition_at(self: &Arc<Self>, kind: Option<automix::Style>, at: Option<(usize, f64)>) -> Result<String> {
         let style = kind.unwrap_or(automix::Style::Blend);
         let st = self.engine.status();
         if st.transition.as_ref().is_some_and(|t| t.state == "running") {
@@ -332,6 +337,12 @@ impl Core {
             (true, false) => 0,
             (false, true) => 1,
             (false, false) => return Err(anyhow!("nothing is playing")),
+        };
+        let from = match at {
+            Some((d, _)) if !st.decks[d.min(1)].playing => return Err(anyhow!("Deck {} isn't playing", d.min(1) + 1)),
+            Some((d, _)) if d.min(1) != from && self.dj.lock().autopilot => return Err(anyhow!("Deck {} isn't leading the mix", d.min(1) + 1)),
+            Some((d, _)) => d.min(1),
+            None => from,
         };
         let ft = st.decks[from].track_id.unwrap();
         let fd = st.decks[from].clone();
@@ -355,7 +366,24 @@ impl Core {
         };
         let max_wait = if again { 8.0 } else { (60.0 * master / 240.0).min(wait_for).max(8.0) };
         let bar = (fd.beat / 4.0).floor().max(0.0);
-        let exit = automix::pick_exit(&fa, self.vocal_levels(ft).as_deref(), bar, max_wait, lengths);
+        let (exit, early_swap) = match at {
+            Some((_, b)) => {
+                if b * 4.0 < fd.beat + 0.1 {
+                    return Err(anyhow!("the song is already past that point"));
+                }
+                let (length, swap) = automix::from_point(style, b, fa.bars as f64).ok_or_else(|| anyhow!("that point is too close to the end of the song"))?;
+                (automix::Exit { bar: b, length, why: "your point" }, swap)
+            }
+            None => (automix::pick_exit(&fa, self.vocal_levels(ft).as_deref(), bar, max_wait, lengths), None),
+        };
+        // from the DJ's own point the old song stops singing and fades: nothing carries over
+        let place = |plan: &mut automix::TransitionPlan| {
+            if at.is_some() {
+                plan.bass_swap_bar = early_swap;
+                plan.vocal_carry = Some(false);
+                plan.vocal_out = true;
+            }
+        };
         let wait = ((exit.bar * 4.0 - fd.beat).max(0.0) * 60.0 / master).round();
 
         if self.dj.lock().autopilot {
@@ -374,8 +402,12 @@ impl Core {
             plan.length_bars = Some(exit.length);
             plan.source = "user".into();
             plan.notes = QUICK.into();
+            place(&mut plan);
             {
                 let mut dj = self.dj.lock();
+                if at.is_some() {
+                    dj.copilot.min_out_bar = None;
+                }
                 dj.queue.retain(|x| *x != next);
                 dj.queue.push_front(next);
                 dj.rearm = true;
@@ -390,7 +422,7 @@ impl Core {
         let td = st.decks[to].clone();
         if td.playing && td.track_id.is_some_and(|t| t != ft) {
             // already audible (a lyric loop over this deck): blend it in as it is
-            return self.mix_to_at(to, style, None, true, false);
+            return self.mix_to_at(to, style, None, true, at.map(|a| a.1), false);
         }
         let ready = td.track_id.is_some_and(|t| t != ft) && !td.ended && td.duration - td.pos > 30.0;
         let (tt, cued) = if ready {
@@ -424,6 +456,7 @@ impl Core {
         }
         plan.mix_out_bar = Some(exit.bar);
         plan.length_bars = Some(exit.length);
+        place(&mut plan);
         let mut r = automix::resolve(&plan, &fa, &ta, master);
         self.harmonize(&st, &plan, &mut r, ft, &fa, &ta, from, to);
         let id = {
@@ -439,6 +472,26 @@ impl Core {
         let msg = self.quick_msg(ft, tt, &exit, wait, &r);
         self.log("user", format!("Quick transition: {msg}"));
         Ok(msg)
+    }
+
+    /// Call off a mix the DJ lined up (not started yet). Under the autopilot the set carries
+    /// on with its own plan for that pair, a little later in the song.
+    pub fn cancel_quick(&self) -> Result<String> {
+        let st = self.engine.status();
+        if !st.transition.as_ref().is_some_and(|t| t.state == "armed") {
+            return Err(anyhow!("no mix is waiting"));
+        }
+        let mut dj = self.dj.lock();
+        if let Some(a) = dj.armed.take() {
+            dj.plans.remove(&(a.from, a.to));
+            let bar = (st.decks[a.from_deck].beat / 4.0).floor();
+            dj.copilot.min_out_bar = Some(((bar + 16.0) / 8.0).ceil() * 8.0);
+        }
+        dj.copilot.quick = None;
+        drop(dj);
+        self.engine.send(Cmd::CancelTransition);
+        self.log("user", "Mix called off".to_string());
+        Ok("Mix called off".into())
     }
 
     fn quick_msg(&self, ft: i64, tt: i64, exit: &automix::Exit, wait: f64, r: &automix::ResolvedPlan) -> String {

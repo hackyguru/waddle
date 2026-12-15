@@ -2358,7 +2358,7 @@ mod tests {
         tx.send(Cmd::Play(0)).unwrap();
         let plan = TransitionPlan {
             from_track_id: 1, to_track_id: 2, style: Style::BassSwap, length_bars: Some(8.0), mix_out_bar: Some(12.0), mix_in_bar: Some(0.0),
-            bass_swap_bar: Some(6.0), automation: vec![], notes: String::new(), source: "ai".into(), fx: Some(vec![]), vocal_carry: None, key_shift: None,
+            bass_swap_bar: Some(6.0), automation: vec![], notes: String::new(), source: "ai".into(), fx: Some(vec![]), vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let mut r = automix::resolve(&plan, &fa, &ta, 128.0);
         r.vocal_carry = true;
@@ -2410,7 +2410,7 @@ mod tests {
             bass_swap_bar: None,
             automation: vec![],
             notes: String::new(),
-            source: "ai".into(), fx: None, vocal_carry: None, key_shift: None,
+            source: "ai".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let r = automix::resolve(&plan, &fa, &ta, 174.0);
         tx.send(Cmd::Arm(Box::new(automix::compile(7, &plan, &r, &ta, 0, 1)))).unwrap();
@@ -2487,7 +2487,7 @@ mod tests {
             bass_swap_bar: None,
             automation: vec![],
             notes: String::new(),
-            source: "ai".into(), fx: None, vocal_carry: None, key_shift: None,
+            source: "ai".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let r = automix::resolve(&plan, &fa, &ta, 174.0);
         assert!(r.tempo_synced);
@@ -2631,7 +2631,7 @@ mod tests {
             bass_swap_bar: None,
             automation: vec![],
             notes: String::new(),
-            source: "user".into(), fx: None, vocal_carry: None, key_shift: None,
+            source: "user".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let r = automix::resolve(&plan, &fa, &ta, 128.0);
         let mut c = automix::compile(3, &plan, &r, &ta, 0, 1);
@@ -2737,7 +2737,7 @@ mod tests {
         tx.send(Cmd::Play(0)).unwrap();
         let plan = TransitionPlan {
             from_track_id: 1, to_track_id: 2, style: Style::BassSwap, length_bars: Some(8.0), mix_out_bar: Some(12.0), mix_in_bar: Some(0.0),
-            bass_swap_bar: Some(6.0), automation: vec![], notes: String::new(), source: "ai".into(), fx: Some(vec![]), vocal_carry: None, key_shift: None,
+            bass_swap_bar: Some(6.0), automation: vec![], notes: String::new(), source: "ai".into(), fx: Some(vec![]), vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let mut r = automix::resolve(&plan, &fa, &ta, 128.0);
         let bar = 240.0 / 128.0;
@@ -3028,7 +3028,7 @@ mod tests {
         tx.send(Cmd::Play(0)).unwrap();
         let plan = TransitionPlan {
             from_track_id: 1, to_track_id: 2, style: Style::BassSwap, length_bars: Some(8.0),
-            mix_out_bar: Some(1.0), mix_in_bar: Some(0.0), bass_swap_bar: None, automation: vec![], notes: String::new(), source: "ai".into(), fx: None, vocal_carry: None, key_shift: None,
+            mix_out_bar: Some(1.0), mix_in_bar: Some(0.0), bass_swap_bar: None, automation: vec![], notes: String::new(), source: "ai".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let r = automix::resolve(&plan, &fa, &ta, 174.0);
         tx.send(Cmd::Arm(Box::new(automix::compile(9, &plan, &r, &ta, 0, 1)))).unwrap();
@@ -3065,7 +3065,7 @@ mod tests {
         tx.send(Cmd::Play(0)).unwrap();
         let plan = TransitionPlan {
             from_track_id: 1, to_track_id: 2, style: Style::Brake, length_bars: None,
-            mix_out_bar: Some(12.0), mix_in_bar: Some(4.0), bass_swap_bar: None, automation: vec![], notes: String::new(), source: "ai".into(), fx: None, vocal_carry: None, key_shift: None,
+            mix_out_bar: Some(12.0), mix_in_bar: Some(4.0), bass_swap_bar: None, automation: vec![], notes: String::new(), source: "ai".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
         };
         let r = automix::resolve(&plan, &dnb, &house, 174.0);
         assert_eq!(r.style, Style::Brake, "brake must survive a big tempo gap");

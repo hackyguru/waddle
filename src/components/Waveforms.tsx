@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAnalysis, getWaveform, livePos, useStore, SECTION_COLORS, api, toast } from "../lib/api";
 import { lyricsNow, songOf } from "../lib/lyrics";
+import { barTime, lineAt, placeMixPoint, pointOn, useMixPoint } from "../lib/mixpoint";
 import { fmtBeats } from "./DeckPerf";
 import type { DeckStatus } from "../lib/api";
 import { useCues } from "../lib/api";
@@ -82,8 +83,7 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
 
     // transition zones
     const tr = ui!.engine.transition;
-    const armed = ui!.armed;
-    if (an && tr && armed) {
+    if (an && tr) {
       const beatSec = 60 / an.bpm;
       if (tr.from_deck === deck) {
         const s = an.first_beat + tr.trigger_beat * beatSec;
@@ -176,6 +176,10 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
       }
     }
 
+    // the mix point the DJ placed
+    const mp = pointOn(deck, id);
+    if (an && mp) drawFlag(ctx, (barTime(an, mp.bar) - t0) / secPerPx, h, window.devicePixelRatio || 1);
+
     // playhead: a soft glow around a thin white line
     const dprP = window.devicePixelRatio || 1;
     const glow = ctx.createLinearGradient(w / 2 - 10 * dprP, 0, w / 2 + 10 * dprP, 0);
@@ -192,6 +196,19 @@ export function ScrollingWave({ deck, seconds = 9 }: { deck: number; seconds?: n
     ctx.fill();
   });
   return <canvas ref={ref} className="scroll-wave" />;
+}
+
+/** The flag of a placed mix point. */
+function drawFlag(ctx: CanvasRenderingContext2D, at: number, h: number, dpr: number) {
+  const x = Math.round(at);
+  ctx.fillStyle = THEME.amber;
+  ctx.fillRect(x, 0, Math.max(2, Math.round(1.5 * dpr)), h);
+  ctx.beginPath();
+  ctx.moveTo(x, 0);
+  ctx.lineTo(x + 13 * dpr, 5 * dpr);
+  ctx.lineTo(x, 10 * dpr);
+  ctx.closePath();
+  ctx.fill();
 }
 
 /** Zoom of a deck's waveform: 1 = the whole song. Read by the canvas loop every frame. */
@@ -229,6 +246,20 @@ export function OverviewWave({ deck }: { deck: number }) {
     el.style.opacity = "1";
   };
   const noClick = useRef(false);
+  const placing = useMixPoint((s) => s.placing === deck);
+  useEffect(() => {
+    if (!placing) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && useMixPoint.setState({ placing: null });
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [placing]);
+  /** Put the mix point under the pointer; on the lyrics, where that line ends. */
+  const place = (clientX: number, clientY: number) => {
+    const p = timeAt(clientX);
+    if (!p) return;
+    const line = clientY - p.r.top >= p.r.height - 20 ? lineAt(p.d.track_id, p.t) : null;
+    placeMixPoint(deck, line ? { lineEnd: line.e, line: line.text } : { t: p.t }, clientX, clientY);
+  };
 
   const ref = useCanvasLoop((ctx, w, h) => {
     const ui = useStore.getState().ui;
@@ -403,6 +434,9 @@ export function OverviewWave({ deck }: { deck: number }) {
       }
     }
 
+    const mp = pointOn(deck, id);
+    if (an && mp) drawFlag(ctx, X(barTime(an, mp.bar)), wh, dpr);
+
     // the lyrics, on the same timeline
     const ty = h - textH;
     ctx.fillStyle = TEXT_BG;
@@ -564,6 +598,7 @@ export function OverviewWave({ deck }: { deck: number }) {
     api.setLoopRegion(deck, g.s, g.e).catch((er) => toast(String(er)));
   };
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (placing || e.button !== 0) return;
     const edge = edgeAt(e.clientX);
     const d = useStore.getState().ui?.engine.decks[deck];
     const lp = d && loopOf(d);
@@ -579,7 +614,7 @@ export function OverviewWave({ deck }: { deck: number }) {
       showTip(e.clientX);
       const on = edgeAt(e.clientX) != null;
       hover.current = on;
-      e.currentTarget.style.cursor = on ? "ew-resize" : "pointer";
+      e.currentTarget.style.cursor = placing ? "crosshair" : on ? "ew-resize" : "pointer";
       return;
     }
     const p = timeAt(e.clientX);
@@ -609,6 +644,7 @@ export function OverviewWave({ deck }: { deck: number }) {
       noClick.current = false;
       return;
     }
+    if (placing) return place(e.clientX, e.clientY);
     const p = timeAt(e.clientX);
     if (p) api.seek(deck, Math.max(0, Math.min(p.d.duration, p.t)));
   };
@@ -643,15 +679,15 @@ export function OverviewWave({ deck }: { deck: number }) {
         onClick={onClick}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => {
-          // a memory cue under the pointer: rename / delete it
+          // a memory cue under the pointer: rename / delete it; anywhere else: mix out here
           const p = timeAt(e.clientX);
           if (!p || p.d.track_id == null) return;
           const mem = useCues.getState().byId[p.d.track_id]?.memory ?? [];
           const span = p.d.duration / view.current.zoom;
           const px = (t: number) => p.r.left + ((t - view.current.v0) / span) * p.r.width;
           const i = mem.findIndex((m) => Math.abs(px(m.t) - e.clientX) < 7);
-          if (i < 0) return;
           e.preventDefault();
+          if (i < 0) return place(e.clientX, e.clientY);
           setMemMenu({ i, x: e.clientX, y: e.clientY, name: mem[i].name });
         }}
         onPointerDown={onPointerDown}
@@ -702,7 +738,14 @@ export function OverviewWave({ deck }: { deck: number }) {
           </button>
         </Popover>
       )}
-      <div className="wave-zoom" onPointerDown={(e) => e.stopPropagation()}>
+      <div className={`wave-zoom ${placing ? "placing" : ""}`} onPointerDown={(e) => e.stopPropagation()}>
+        <button
+          className={placing ? "on" : ""}
+          onClick={() => useMixPoint.setState({ placing: placing ? null : deck })}
+          title="Choose where to mix out: click the waveform, or a lyric to wait for its end (or right-click)"
+        >
+          <Icon name="flag" size={12} />
+        </button>
         <button onClick={() => zoomBy(1 / 2)} disabled={zoomLbl <= 1} title="Zoom out">
           <Icon name="minus" size={12} />
         </button>

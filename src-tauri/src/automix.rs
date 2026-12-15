@@ -104,6 +104,24 @@ pub struct TransitionPlan {
     /// 0 = never shift).
     #[serde(default)]
     pub key_shift: Option<i32>,
+    /// The outgoing song stops singing where the mix starts (a mix point the DJ placed, e.g.
+    /// at the end of a lyric), instead of on the bass swap.
+    #[serde(default)]
+    pub vocal_out: bool,
+}
+
+/// How a mix runs from a point the DJ placed: the length (the longest that fits before the
+/// song ends) and, for the long blends, an early bass swap, so the old song fades away over
+/// most of the mix instead of holding until the end. None = too close to the song's end.
+pub fn from_point(style: Style, bar: f64, from_bars: f64) -> Option<(f64, Option<f64>)> {
+    let lengths: &[f64] = match style {
+        Style::Blend | Style::BassSwap => &[16.0, 8.0, 4.0, 2.0],
+        Style::FilterSweep => &[8.0, 4.0, 2.0],
+        Style::EchoOut | Style::Brake => &[1.0],
+        _ => &[0.25],
+    };
+    let l = *lengths.iter().find(|l| bar + **l <= from_bars)?;
+    Some((l, matches!(style, Style::Blend | Style::BassSwap).then_some(l / 4.0)))
 }
 
 /// One effect switched on during a transition.
@@ -321,7 +339,7 @@ pub fn auto_plan(from: &Track, to: &Track, style: Style) -> TransitionPlan {
         bass_swap_bar: None,
         automation: vec![],
         notes: format!("auto: phrase-aligned {}", style.name().replace('_', " ")),
-        source: "auto".into(), fx: None, vocal_carry: None, key_shift: None,
+        source: "auto".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false,
     }
 }
 
@@ -547,7 +565,7 @@ pub fn compile(
         // takes over, so the two never sing over each other
         let sl = |deck: usize, part: usize, pts: Vec<(f64, f32)>| (deck, part, Lane { deck, param: Param::Volume, points: pts.into_iter().map(|(b, v)| (b * 4.0, v)).collect() });
         let s = swap.max(beat);
-        stem_lanes.push(sl(from_deck, 0, vec![(0.0, 1.0), (s - beat, 1.0), (s, 0.0)]));
+        stem_lanes.push(sl(from_deck, 0, if plan.vocal_out { vec![(0.0, 1.0), (beat, 0.0)] } else { vec![(0.0, 1.0), (s - beat, 1.0), (s, 0.0)] }));
         stem_lanes.push(sl(to_deck, 0, vec![(0.0, 0.0), (s - beat / 2.0, 0.0), (s, 1.0)]));
     }
 
@@ -822,7 +840,28 @@ mod tests {
     }
 
     fn plan(style: Style) -> TransitionPlan {
-        TransitionPlan { from_track_id: 1, to_track_id: 2, style, length_bars: None, mix_out_bar: None, mix_in_bar: None, bass_swap_bar: None, automation: vec![], notes: String::new(), source: "auto".into(), fx: None, vocal_carry: None, key_shift: None }
+        TransitionPlan { from_track_id: 1, to_track_id: 2, style, length_bars: None, mix_out_bar: None, mix_in_bar: None, bass_swap_bar: None, automation: vec![], notes: String::new(), source: "auto".into(), fx: None, vocal_carry: None, key_shift: None, vocal_out: false }
+    }
+
+    #[test]
+    fn a_placed_point_starts_there_and_fades_from_early_on() {
+        assert_eq!(from_point(Style::Blend, 50.0, 128.0), Some((16.0, Some(4.0))));
+        assert_eq!(from_point(Style::Blend, 118.0, 128.0), Some((8.0, Some(2.0))), "shorter near the end, never moved earlier");
+        assert_eq!(from_point(Style::Cut, 50.0, 128.0), Some((0.25, None)));
+        assert_eq!(from_point(Style::Blend, 127.5, 128.0), None);
+        let from = track(128, &[("intro", 0, 16), ("drop", 16, 48), ("breakdown", 48, 64), ("drop", 64, 96), ("outro", 96, 128)]);
+        let to = track(128, &[("intro", 0, 32), ("drop", 32, 64), ("outro", 64, 128)]);
+        let mut p = plan(Style::Blend);
+        let (len, swap) = from_point(Style::Blend, 53.0, 128.0).unwrap();
+        (p.mix_out_bar, p.length_bars, p.bass_swap_bar, p.vocal_out, p.vocal_carry) = (Some(53.0), Some(len), swap, true, Some(false));
+        let r = resolve(&p, &from, &to, 128.0);
+        assert_eq!((r.mix_out_bar, r.mix_in_bar, r.drop_at_bar), (53.0, 28.0, Some(4.0)), "on the DJ's bar, the new drop 4 bars in");
+        let c = compile(1, &p, &r, &to, 0, 1);
+        assert_eq!(c.trigger_beat, 212.0);
+        let vol = c.lanes.iter().find(|l| l.deck == 0 && l.param == Param::Volume).unwrap();
+        assert_eq!((vol.points[0], *vol.points.last().unwrap()), ((16.0, 1.0), (64.0, 0.0)), "fades over 12 of the 16 bars");
+        let voc = c.stem_lanes.iter().find(|l| l.0 == 0 && l.1 == 0).unwrap();
+        assert_eq!(voc.2.points, vec![(0.0, 1.0), (1.0, 0.0)], "the old vocal stops at the point");
     }
 
     #[test]

@@ -663,14 +663,20 @@ fn stop_set(core: CoreState) {
 }
 
 #[tauri::command]
-async fn quick_transition(core: CoreState<'_>, style: Option<String>) -> Result<String, String> {
+async fn quick_transition(core: CoreState<'_>, style: Option<String>, deck: Option<usize>, at_bar: Option<f64>) -> Result<String, String> {
     let style: Option<automix::Style> = match style {
         Some(s) => Some(serde_json::from_value(json!(s)).map_err(|_| format!("unknown style {s}"))?),
         None => None,
     };
     let core = core.inner().clone();
     core.human(None, "quick transition");
-    tauri::async_runtime::spawn_blocking(move || core.quick_transition(style)).await.map_err(err)?.map_err(err)
+    tauri::async_runtime::spawn_blocking(move || core.quick_transition_at(style, deck.zip(at_bar))).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn cancel_quick(core: CoreState) -> Result<String, String> {
+    core.human(None, "called off the mix");
+    core.cancel_quick().map_err(err)
 }
 
 #[tauri::command]
@@ -1051,6 +1057,7 @@ pub fn run() {
             set_loop_fade,
             mix_to,
             quick_transition,
+            cancel_quick,
             set_loop_region,
             find_lyric,
             lyric_loop,

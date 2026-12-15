@@ -7,7 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, toast, importMusic, IMPORT_EXTENSIONS, useArtwork, usePlaylists, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
-import { Mixer } from "./components/Mixer";
+import { Mixer, MixPointMenu } from "./components/Mixer";
 import { Browser, Sidebar } from "./components/Browser";
 import { AudiusBrowser } from "./components/AudiusBrowser";
 import { AIPanel } from "./components/AIPanel";
@@ -661,6 +661,7 @@ export default function App() {
       <TopBar />
       <SamplerPanel />
       <Palette />
+      <MixPointMenu />
       <KeysHelp />
       <div className="workspace" style={aiW != null ? ({ "--ai-w": `${Math.min(aiW, Math.round(winW * 0.45))}px` } as CSSProperties) : undefined}>
         <div className="main">
