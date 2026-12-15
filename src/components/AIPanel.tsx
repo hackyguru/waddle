@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
+import { api, stemPart, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
 import { Icon } from "./ui";
 import { useDropOver } from "../lib/drag";
 import { MixCountdown } from "./Mixer";
@@ -139,6 +139,24 @@ export function AIPanel() {
   };
   const feed = useRef<HTMLDivElement>(null);
   const blocks = useMemo(() => toBlocks(log), [log]);
+  // starting points: the library's own biggest genres first, then the classics
+  const tracks = useStore((s) => s.tracks);
+  const presets = useMemo(() => {
+    const n = new Map<string, [string, number]>();
+    for (const t of tracks) {
+      const g = t.genre.trim();
+      if (!g || stemPart(t)) continue;
+      const k = g.toLowerCase();
+      n.set(k, [n.get(k)?.[0] ?? g, (n.get(k)?.[1] ?? 0) + 1]);
+    }
+    const mine = [...n.values()]
+      .filter(([, c]) => c >= 5)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([g, c]) => ({ title: `My ${g}`, brief: `A ${g} set from my library (${c} songs) — start easy, build to the best of it` }));
+    const taken = new Set(mine.map((p) => p.title.slice(3).toLowerCase()));
+    return [...mine, ...PRESETS.filter((p) => !taken.has(p.title.toLowerCase()))].slice(0, 4);
+  }, [tracks]);
   // the songs the DJ talks about (on the decks, queued, played) become links into the library
   const songIds = ui
     ? [...ui.engine.decks.map((d) => d.track_id), ...ui.queue, ...ui.history, ...ui.deck_queues.flat().map((q) => q.track_id)].join(",")
@@ -263,7 +281,7 @@ export function AIPanel() {
             )}
             {!playing && (
               <div className="preset-grid">
-                {PRESETS.map((p) => (
+                {presets.map((p) => (
                   <button key={p.title} className="preset" onClick={() => submit(p.brief)}>
                     <b>{p.title}</b>
                   </button>
