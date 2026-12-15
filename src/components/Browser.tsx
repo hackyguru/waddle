@@ -6,7 +6,7 @@ import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
-import { ActBtn, Icon, Popover, pressable } from "./ui";
+import { ActBtn, Icon, Popover, pressable, type IconName } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
@@ -87,8 +87,8 @@ function wordMatches(w: string, t: Track, hay: string): boolean {
   return hay.includes(w);
 }
 
-/** Start a new set: forget what's been played. Asks once more before it does. */
-function NewSetBtn() {
+/** A chip that asks once more before it acts (the second click within 3 s does it). */
+function ConfirmChip({ icon, label, ask, title, run }: { icon: IconName; label: string; ask: string; title: string; run: () => Promise<unknown> }) {
   const [sure, setSure] = useState(false);
   useEffect(() => {
     if (!sure) return;
@@ -98,14 +98,14 @@ function NewSetBtn() {
   return (
     <button
       className={`chip ${sure ? "danger" : ""}`}
-      title="Start a new set — clears the played list and the set timer"
+      title={title}
       onClick={() => {
         if (!sure) return setSure(true);
         setSure(false);
-        api.historyClear().then(() => toast("New set")).catch((e) => toast(String(e)));
+        run().catch((e) => toast(String(e)));
       }}
     >
-      <Icon name={sure ? "check" : "plus"} size={12} /> {sure ? "Clear played?" : "New set"}
+      <Icon name={sure ? "check" : icon} size={12} /> {sure ? ask : label}
     </button>
   );
 }
@@ -619,7 +619,18 @@ export function Browser() {
             <Icon name="queueAdd" size={12} /> Save
           </ActBtn>
         )}
-        {view === "history" && rows.length > 0 && <NewSetBtn />}
+        {view === "history" && rows.length > 0 && (
+          <ConfirmChip
+            icon="plus"
+            label="New set"
+            ask="Clear played?"
+            title="Start a new set — clears the played list and the set timer"
+            run={() => api.historyClear().then(() => toast("New set"))}
+          />
+        )}
+        {view === "queue" && rows.length > 0 && (
+          <ConfirmChip icon="trash" label="Clear" ask="Clear queue?" title="Empty the AI queue" run={() => api.queueSet([]).then(() => toast("Queue cleared"))} />
+        )}
       </div>
       {(view === "queue" || view === "history") && <SetFlow />}
       <div className={`table ${compact ? "compact" : ""}`}>
