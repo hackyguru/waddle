@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
-import { useLayout } from "../lib/layout";
+import { useLayout, ZOOMS } from "../lib/layout";
 import { Icon, pressable, type IconName } from "./ui";
 import { api, ControllerStatus, DeviceInfo, importFolderDialog, importMusic, MidiAction, Settings, toast, useStore } from "../lib/api";
 
@@ -496,6 +496,7 @@ function Appearance() {
   const accent = useAppearance((s) => s.accent);
   const waves = useLayout((s) => s.waves);
   const compact = useLayout((s) => s.compact);
+  const zoom = useLayout((s) => s.zoom);
   return (
     <>
       <h3>Look</h3>
@@ -518,6 +519,15 @@ function Appearance() {
             />
           </label>
         </div>
+      </Row>
+      <Row label="Interface size" hint="⌘+ ⌘− anywhere">
+        <select value={zoom} onChange={(e) => useLayout.setState({ zoom: Number(e.target.value) })}>
+          {ZOOMS.map((z) => (
+            <option key={z} value={z}>
+              {Math.round(z * 100)}%
+            </option>
+          ))}
+        </select>
       </Row>
       <Row label="Big waveforms">
         <Toggle on={waves} onChange={(v) => useLayout.setState({ waves: v })} />

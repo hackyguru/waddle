@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { api, useStore } from "../lib/api";
 import { quickTransition } from "./Mixer";
 import { usePalette } from "./Palette";
-import { useLayout } from "../lib/layout";
+import { useLayout, ZOOMS } from "../lib/layout";
 
 export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
@@ -40,6 +40,7 @@ export const SHORTCUTS: [string, [string, string][]][] = [
     [
       ["⌘K", "Search everything"],
       ["⌘,", "Preferences"],
+      ["⌘+ ⌘−", "Bigger / smaller (⌘0 resets)"],
       ["?", "These shortcuts"],
     ],
   ],
@@ -76,6 +77,17 @@ export function useDeckKeys() {
     const down = (e: KeyboardEvent) => {
       // with ⌘ / Ctrl held macOS never sends the letter's keyup: let go of any held cue now
       if (e.key === "Meta" || e.key === "Control") releaseAll();
+      // ⌘+ / ⌘− / ⌘0: interface size
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "0")) {
+        e.preventDefault();
+        useLayout.setState((s) => {
+          if (e.key === "0") return { zoom: 1 };
+          const i = ZOOMS.indexOf(s.zoom);
+          const j = Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.indexOf(1) : i) + (e.key === "-" ? -1 : 1)));
+          return { zoom: ZOOMS[j] };
+        });
+        return;
+      }
       // ⌘F (or / when not typing): the library search
       const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
       if ((slash || ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF")) && !overlayOpen() && !useKeysHelp.getState().open) {

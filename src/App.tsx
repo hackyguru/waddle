@@ -525,9 +525,22 @@ function useOnAirTitle() {
   }, [title]);
 }
 
+/** Interface size: the webview's own zoom, so every pointer and layout measure stays right. */
+function useZoom() {
+  const zoom = useLayout((s) => s.zoom);
+  useEffect(() => {
+    try {
+      getCurrentWebview().setZoom(zoom).catch(() => {});
+    } catch {
+      /* not running inside the app window */
+    }
+  }, [zoom]);
+}
+
 export default function App() {
   useDeckKeys();
   useOnAirTitle();
+  useZoom();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === ",") {

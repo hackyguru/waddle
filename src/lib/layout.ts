@@ -15,16 +15,21 @@ type Layout = {
   aiW: number | null;
   /** library columns the user hid */
   hidden: string[];
+  /** interface size (webview zoom), 1 = normal */
+  zoom: number;
 };
+
+/** Interface sizes ⌘+ / ⌘− step through. */
+export const ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.4];
 
 const KEY = "waddle.layout";
 
 function load(): Layout {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null, lib: v.lib !== false, elapsed: v.elapsed === true, compact: v.compact === true, aiW: typeof v.aiW === "number" ? v.aiW : null, hidden: Array.isArray(v.hidden) ? v.hidden.filter((x: unknown) => typeof x === "string") : [] };
+    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null, lib: v.lib !== false, elapsed: v.elapsed === true, compact: v.compact === true, aiW: typeof v.aiW === "number" ? v.aiW : null, hidden: Array.isArray(v.hidden) ? v.hidden.filter((x: unknown) => typeof x === "string") : [], zoom: ZOOMS.includes(v.zoom) ? v.zoom : 1 };
   } catch {
-    return { waves: true, lowerH: null, lib: true, elapsed: false, compact: false, aiW: null, hidden: [] };
+    return { waves: true, lowerH: null, lib: true, elapsed: false, compact: false, aiW: null, hidden: [], zoom: 1 };
   }
 }
 
@@ -32,7 +37,7 @@ export const useLayout = create<Layout>(() => load());
 
 useLayout.subscribe((s) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH, lib: s.lib, elapsed: s.elapsed, compact: s.compact, aiW: s.aiW, hidden: s.hidden }));
+    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH, lib: s.lib, elapsed: s.elapsed, compact: s.compact, aiW: s.aiW, hidden: s.hidden, zoom: s.zoom }));
   } catch {
     /* storage unavailable: the layout just isn't remembered */
   }
