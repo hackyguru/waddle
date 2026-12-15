@@ -308,11 +308,15 @@ function Splitter() {
     const up = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("lostpointercapture", up);
       el.classList.remove("dragging");
     };
     el.classList.add("dragging");
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
   };
   return (
     <div
@@ -340,11 +344,15 @@ function AISplitter() {
     const up = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("lostpointercapture", up);
       el.classList.remove("dragging");
     };
     el.classList.add("dragging");
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
   };
   return (
     <div
@@ -492,7 +500,7 @@ export default function App() {
         useStore.getState().setShowPrefs(true);
       }
       // Escape closes the top-most dialog (menus, the palette and the lyrics panel close themselves)
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".stem-menu, .rec-menu, .pal-bg, .lyrics-panel, .seg-wave")) {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.body.classList.contains("dragging") && !document.querySelector(".stem-menu, .rec-menu, .pal-bg, .lyrics-panel, .seg-wave")) {
         const st = useStore.getState();
         if (st.showPrefs) st.setShowPrefs(false);
         else if (st.showConnect) st.setShowConnect(false);

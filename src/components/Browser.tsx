@@ -377,7 +377,7 @@ export function Browser() {
   useEffect(() => setMulti([]), [view]);
   useEffect(() => {
     if (!multi.length) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".modal-bg, .stem-menu, .pal-bg") && setMulti([]);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".modal-bg, .stem-menu, .pal-bg, .sampler, body.dragging") && setMulti([]);
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [multi.length]);
@@ -499,6 +499,7 @@ export function Browser() {
   useEffect(() => {
     if (reveal == null) return;
     if (match.bpm || match.key) return setMatch({ bpm: false, key: false });
+    if (hidePlayed && played.has(reveal)) return setHidePlayed(false);
     const i = rows.findIndex((r) => r.id === reveal);
     const body = bodyRef.current;
     if (i < 0) toast("That song isn't in the library");
@@ -509,7 +510,7 @@ export function Browser() {
       if (body) body.scrollTop = Math.max(0, i * rowH() - body.clientHeight / 2 + rowH() / 2);
     }
     useStore.setState({ reveal: null });
-  }, [reveal, rows, match]);
+  }, [reveal, rows, match, hidePlayed, played]);
 
   // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
   useEffect(() => {
@@ -676,7 +677,7 @@ export function Browser() {
                   <div className="empty-title">Your crate is empty</div>
                   <div>Drop music here to import</div>
                 </>
-              ) : search || match.bpm || match.key || hidePlayed ? (
+              ) : search || match.bpm || match.key || (hidePlayed && view !== "history" && played.size > 0) ? (
                 <>
                   <div>No matches</div>
                   <button
