@@ -51,9 +51,10 @@ export function AudiusBrowser() {
           onChange={(e) => searchAudius(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") searchAudius(q, true);
-            if (e.key === "Escape" && q) {
+            if (e.key === "Escape") {
               e.stopPropagation();
-              searchAudius("", true);
+              if (q) searchAudius("", true);
+              else e.currentTarget.blur();
             }
           }}
         />

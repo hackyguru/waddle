@@ -293,6 +293,11 @@ export function AIPanel() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              // Escape leaves the box (the deck keys work again)
+              if (e.key === "Escape" && !text) {
+                e.currentTarget.blur();
+                return;
+              }
               // ↑ in an empty box brings back the last thing you asked, to tweak and resend
               if (e.key === "ArrowUp" && !text) {
                 const last = [...log].reverse().find((x) => x.kind === "you");
