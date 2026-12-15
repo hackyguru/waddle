@@ -10,6 +10,16 @@ import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFol
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
+/** Library columns that can be hidden (right-click the header). */
+const COLS: [string, string][] = [
+  ["artist", "Artist"],
+  ["genre", "Genre"],
+  ["bpm", "BPM"],
+  ["key", "Key"],
+  ["en", "Energy"],
+  ["dur", "Time"],
+  ["rating", "Rating"],
+];
 const rowH = () => (useLayout.getState().compact ? 22 : 26);
 const SIDE_ICONS = { collection: "folder", queue: "sparkles", history: "check", audius: "headphones" } as const;
 
@@ -492,6 +502,9 @@ export function Browser() {
     if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
+  // right-click the header: choose which columns show
+  const hiddenCols = useLayout((s) => s.hidden);
+  const [colMenu, setColMenu] = useState<{ x: number; y: number } | null>(null);
 
   // a song clicked on a deck: find it in the list, select it and bring it into view
   const reveal = useStore((s) => s.reveal);
@@ -663,16 +676,22 @@ export function Browser() {
         )}
       </div>
       {(view === "queue" || view === "history") && <SetFlow />}
-      <div className={`table ${compact ? "compact" : ""}`}>
-        <div className="tr thead">
+      <div className={`table ${compact ? "compact" : ""} ${hiddenCols.map((c) => `no-${c}`).join(" ")}`}>
+        <div
+          className="tr thead"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setColMenu({ x: e.clientX + 200, y: e.clientY });
+          }}
+        >
           <div className={`th idx ${view === "history" && historyAt ? "at" : ""}`}>{view === "history" && historyAt ? "Time" : "#"}</div>
           {header("title", "Title", "grow")}
-          {header("artist", "Artist", "grow")}
+          {header("artist", "Artist", "grow artist")}
           {header("genre", "Genre", "genre")}
-          {header("bpm", "BPM", "num")}
-          {header("camelot", "Key", "num")}
+          {header("bpm", "BPM", "num bpm-col")}
+          {header("camelot", "Key", "num key-col")}
           {header("energy", "Energy", "en")}
-          {header("duration", "Time", "num")}
+          {header("duration", "Time", "num dur")}
           {header("rating", "Rating", "rating")}
           <div className="th actions" />
         </div>
@@ -778,14 +797,14 @@ export function Browser() {
                     )}
                     {stemPart(t) && t.status !== "ok" && t.status !== "error" && <span className="stem-wait">separating…</span>}
                   </div>
-                  <div className="td grow dim2">{t.artist}</div>
+                  <div className="td grow dim2 artist">{t.artist}</div>
                   <div className="td genre dim2">{t.genre}</div>
-                  <div className={`td num bpm-cell ${bpmFit}`}>{t.status === "ok" ? t.bpm?.toFixed(1) : t.status === "error" ? "err" : "…"}</div>
-                  <div className={`td num key-cell ${keyFit}`}>{t.camelot ?? ""}</div>
+                  <div className={`td num bpm-cell bpm-col ${bpmFit}`}>{t.status === "ok" ? t.bpm?.toFixed(1) : t.status === "error" ? "err" : "…"}</div>
+                  <div className={`td num key-cell key-col ${keyFit}`}>{t.camelot ?? ""}</div>
                   <div className="td en">
                     <EnergyBar v={t.energy} />
                   </div>
-                  <div className="td num">{fmtTime(t.duration)}</div>
+                  <div className="td num dur">{fmtTime(t.duration)}</div>
                   <div className="td rating">
                     <Stars t={t} />
                   </div>
@@ -836,6 +855,26 @@ export function Browser() {
           </div>
         </div>
       </div>
+      {colMenu && (
+        <Popover x={colMenu.x} y={colMenu.y} width={200} onClose={() => setColMenu(null)}>
+          <div className="sm-title">
+            <b>Columns</b>
+          </div>
+          {COLS.map(([c, label]) => {
+            const on = !hiddenCols.includes(c);
+            return (
+              <button
+                key={c}
+                className={`col-opt ${on ? "on" : ""}`}
+                onClick={() => useLayout.setState({ hidden: on ? [...hiddenCols, c] : hiddenCols.filter((x) => x !== c) })}
+              >
+                <Icon name={on ? "check" : "x"} />
+                {label}
+              </button>
+            );
+          })}
+        </Popover>
+      )}
       {menu && (
         <Popover x={menu.x} y={menu.y} width={260} onClose={() => setMenu(null)}>
           <div className="sm-title">

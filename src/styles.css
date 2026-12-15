@@ -6459,3 +6459,14 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .count-len { color: var(--dim); }
 .master-bpm .m-deck { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; font-size: 10px; font-weight: 700; color: #0b0b0d; background: var(--a); }
 .master-bpm .m-deck.d1 { background: var(--b); }
+/* columns hidden from the header's right-click menu */
+.table.no-artist .artist,
+.table.no-genre .genre,
+.table.no-bpm .bpm-col,
+.table.no-key .key-col,
+.table.no-en .en,
+.table.no-dur .dur,
+.table.no-rating .rating { display: none !important; }
+.stem-menu .col-opt svg { opacity: 0; }
+.stem-menu .col-opt.on svg { opacity: 1; color: var(--accent-text); }
+.stem-menu .col-opt:not(.on) { color: var(--dim2); }
