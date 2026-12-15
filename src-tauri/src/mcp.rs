@@ -135,6 +135,7 @@ fn tool_defs() -> Value {
         {"name": "get_playbook", "description": "The DJ playbook (how a pro picks which part of each song to play, when and how to transition, set arcs, FX) plus the listener's own rules. Read it once before DJing.", "inputSchema": {"type": "object", "properties": {}}},
         {"name": "get_tracks", "description": "Detailed analysis for tracks: sections (intro/drop/breakdown/outro) in bars, per-phrase energy, suggested mix points, total bars, and a song_map: 8-bar parts labelled verse / chorus / hook / instrumental with the words sung there, and the hooks (repeated lines) with the bars each time they're sung.", "inputSchema": {"type": "object", "properties": {"track_ids": {"type": "array", "items": {"type": "integer"}}}, "required": ["track_ids"]}},
         {"name": "set_brief", "description": "Record the listener's request / vibe for this set (used when the set is extended later).", "inputSchema": {"type": "object", "properties": {"brief": {"type": "string"}}, "required": ["brief"]}},
+        {"name": "build_set", "description": "THE way to set up a set: queue tracks in play order AND plan every transition in ONE call (the app picks each mix's style from tempo/genre/energy — blend for house/pop, bass_swap for DnB, echo_out/brake across tempo gaps — and places the mixes on the songs' phrases: drops meet, ~1.5-2.5 min per track, keys matched, vocals handed over). The first track mixes out of the playing track (mode=replace) or the last queued one (append). Only add `overrides` for a transition that needs something special (a brake, a double drop, fx, a longer blend): objects with to_track_id plus any plan_transition fields. start=true starts the set when nothing is playing. Returns one line per transition.", "inputSchema": {"type": "object", "properties": {"track_ids": {"type": "array", "items": {"type": "integer"}}, "mode": {"type": "string", "enum": ["replace", "append"]}, "overrides": {"type": "array", "items": {"type": "object"}}, "start": {"type": "boolean"}, "brief": {"type": "string", "description": "the set's brief, if it changed"}}, "required": ["track_ids"]}},
         {"name": "queue_tracks", "description": "Queue tracks to play after the current one, in order. mode=append (default) or replace.", "inputSchema": {"type": "object", "properties": {"track_ids": {"type": "array", "items": {"type": "integer"}}, "mode": {"type": "string", "enum": ["append", "replace"]}}, "required": ["track_ids"]}},
         {"name": "plan_transition", "description": "Plan how to mix from one track into the next. Returns the resolved plan the engine will use (with any adjustments).", "inputSchema": {"type": "object", "properties": plan_props, "required": ["from_track_id", "to_track_id", "style"]}},
         {"name": "play_next", "description": "Make a track the very next one (front of the queue) and arm a transition into it immediately. when=\"next\" (default) mixes at the playing track's outro; when=\"soon\" mixes at the next 8-bar phrase. Picks echo_out automatically if the tempo gap is too big to beat-match; follow up with plan_transition to customize.", "inputSchema": {"type": "object", "properties": {"track_id": {"type": "integer"}, "when": {"type": "string", "enum": ["next", "soon"]}}, "required": ["track_id"]}},
@@ -173,12 +174,12 @@ fn tool_defs() -> Value {
         {"name": "edit_beatgrid", "description": "Fix the beat grid of the song on a deck when its beats or bars are off (mixes drift, the bass swap or loops land off the beat, the downbeat is wrong). op: shift (value = ms, e.g. -10 moves the grid 10 ms earlier), downbeat_here (the playhead is on beat 1 of a bar), beat_here (snap the nearest beat line to the playhead), bpm (value = the true BPM), bpm_nudge (value = ±BPM), double / half (wrong tempo octave, e.g. 87 → 174), reset (back to the analyzed grid). Saved to the library.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "op": {"type": "string", "enum": ["shift", "downbeat_here", "beat_here", "bpm", "bpm_nudge", "double", "half", "reset"]}, "value": {"type": "number"}}, "required": ["deck", "op"]}},
         {"name": "playlists", "description": "The listener's playlists (their own crates — prefer them when they name one: 'play my Peak Time playlist'). action: list (every playlist with its track ids), create (name + track_ids, e.g. save the set you just played; or name + rules for an intelligent playlist), add (id + track_ids appended), rate (track_ids + stars 0-5). rules: {text, genre, artist, bpm_min, bpm_max, energy_min, energy_max, keys: [camelot], compatible_with: camelot, rating_min, limit}.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "create", "add", "rate"]}, "id": {"type": "integer"}, "name": {"type": "string"}, "track_ids": {"type": "array", "items": {"type": "integer"}}, "rules": {"type": "object"}, "stars": {"type": "integer"}}, "required": ["action"]}},
         {"name": "sampler", "description": "The 16-slot sampler, played over the mix (pads start on the next beat; loops on the next bar, in the mix's tempo). action: list (the slots), play (slot 1-16 — a one-shot like an air horn, riser, impact, kick, clap, snare roll, sub drop, laser…; a playing loop stops), stop (slot), grab (slot + deck + beats: capture that many beats of the song on a deck, from the beat it's on, as a loop — e.g. grab 4 beats of a vocal or drum break and layer it later), assign (slot + builtin name). Built-ins: Air horn, Siren, Riser, Impact, Kick, Clap, Snare roll, Laser, Downlifter, Rewind, Hi-hat, Sub drop, Vox hey, Noise sweep, Gunshot, Scratch. Use one-shots sparingly — a riser over a build's last 4 bars, an impact or sub drop ON the drop, a snare roll into it.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "play", "stop", "grab", "assign"]}, "slot": {"type": "integer", "minimum": 1, "maximum": 16}, "deck": {"type": "integer", "enum": [1, 2]}, "beats": {"type": "number"}, "builtin": {"type": "string"}}, "required": ["action"]}},
-        {"name": "record_mix", "description": "Record the mix (the master output, as heard) to a WAV file in ~/Music/Waddle/Recordings. on=true starts, on=false stops and returns the file. Use when the listener asks to record / save the set.", "inputSchema": {"type": "object", "properties": {"on": {"type": "boolean"}}, "required": ["on"]}},
+        {"name": "record_mix", "description": "Record the mix (the master output, as heard) to a WAV file in ~/Music/Waddle/Recordings. on=true starts, on=false stops and returns the file. video=true makes it a video instead: an MP4 with visuals that follow the music and the track titles, rendered after it stops (when the listener asks for a video of the set). Use when the listener asks to record / save the set.", "inputSchema": {"type": "object", "properties": {"on": {"type": "boolean"}, "video": {"type": "boolean"}}, "required": ["on"]}},
         {"name": "exit_loop", "description": "Leave a loop or part on a deck (e.g. a lyric loop) and keep playing the whole song from where it is; the deck's queue carries on after it. Its vocals / music setting stays — use set_deck_stems to bring the music back.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}}, "required": ["deck"]}},
         {"name": "find_lyric", "description": "Where a lyric is sung, from the song's own vocals (Whisper, word-timed; the first time for a song takes a few seconds — the very first use sets up and downloads the model, ~1.6 GB, a few minutes). With track_id: every place the phrase is sung in that song, with its time, the line around it and the whole bars a loop of it takes (start_bar/end_bar, 0-based from the first downbeat, for deck_queue_add). Without track_id: searches every song whose lyrics are already known. Matching ignores case and punctuation and allows small mis-hearings. If nothing matches, the song's lines are returned so you can pick the right words.", "inputSchema": {"type": "object", "properties": {"phrase": {"type": "string"}, "track_id": {"type": "integer"}, "bars": {"type": "number", "description": "loop length in bars (default: the shortest of 1, 2, 4, 8, 16 that holds the phrase)"}}, "required": ["phrase"]}},
         {"name": "loop_lyric", "description": "Loop a sung phrase on a deck — e.g. \"keep repeating 'waiting for love' on deck 2 over deck 1\". Finds the phrase (see find_lyric), puts that whole-bar loop on the deck now (front of its queue), turns repeat on, and — if the deck wasn't playing — starts it on the other deck's next bar, beat-matched. vocals_only (default true) turns the deck's music off so only the voice repeats over the other deck; false = the full song. occurrence picks which time it's sung (1 = first; default 1). Leave the loop with exit_loop (the song plays on from there), or stop with deck_play play=false.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "track_id": {"type": "integer"}, "phrase": {"type": "string"}, "occurrence": {"type": "integer"}, "bars": {"type": "number"}, "vocals_only": {"type": "boolean"}, "fade_in_beats": {"type": "number"}, "fade_out_beats": {"type": "number"}}, "required": ["deck", "track_id", "phrase"]}},
         {"name": "set_deck_stems", "description": "The VOCALS / MUSIC toggles of a deck, on the song playing there, in place and in time: vocals=false removes the singing (instrumental), music=false leaves only the vocals (a cappella), both true = the full song. The first time for a song it's separated in the background (~1 min) and switches by itself when ready; songs loaded on decks are usually prepared already.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "vocals": {"type": "boolean"}, "music": {"type": "boolean"}}, "required": ["deck", "vocals", "music"]}},
-        {"name": "deck_skip", "description": "Go to the next track in a deck's queue (the ⏭ Next button): if the deck is playing it blends in on the beat right away (2 bars); otherwise it's cued for deck_play.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}}, "required": ["deck"]}},
+        {"name": "deck_skip", "description": "Go to the next track in a deck's queue (the Next button): if the deck is playing it blends in on the beat right away (2 bars); otherwise it's cued for deck_play.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}}, "required": ["deck"]}},
         {"name": "eject_deck", "description": "Take the track off a deck (stops it). If that deck has a queue, its next item is cued right away, ready for deck_play. Use it to clear a leftover track that is in the way.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}}, "required": ["deck"]}},
         {"name": "set_repeat", "description": "Loop what a deck is playing (a whole track from its first to last full bar, or the current segment) seamlessly, e.g. a techno bed under queued vocals. While repeat is on, that deck's queue waits.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "on": {"type": "boolean"}}, "required": ["deck", "on"]}}
     ])
@@ -256,7 +257,7 @@ fn gesture(core: &Arc<Core>, name: &str, a: &Value) {
             let d = 1 - st.master;
             json!({"kind": "drag", "track_id": id, "title": title(id), "deck": d, "label": format!("Next: {}", title(id))})
         }
-        "queue_tracks" => {
+        "queue_tracks" | "build_set" => {
             let ids: Vec<i64> = a["track_ids"].as_array().map(|v| v.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
             let Some(first) = ids.first().copied() else { return };
             let label = if ids.len() == 1 { title(first) } else { format!("{} + {} more", title(first), ids.len() - 1) };
@@ -346,13 +347,50 @@ fn gesture(core: &Arc<Core>, name: &str, a: &Value) {
     core.ai_gesture(g);
 }
 
+/// The human DJ's moves win: the AI may not change a deck they're working on, or take
+/// over the mix while they're mixing by hand.
+fn human_guard(core: &Arc<Core>, name: &str, a: &Value) -> Option<String> {
+    const DECK_TOOLS: &[&str] = &[
+        "deck_play", "deck_fx", "deck_control", "set_deck_stems", "loop_lyric", "eject_deck", "deck_skip", "mix_to_deck", "exit_loop", "set_loop_fade",
+        "set_repeat", "edit_beatgrid",
+    ];
+    let deck_touched = |d: usize| {
+        core.human_busy(d).map(|s| {
+            format!(
+                "The DJ is working on deck {} right now (they touched it {s} s ago) — leave that deck alone. Plan around it, or tell them your idea with `say`.",
+                d + 1
+            )
+        })
+    };
+    let deck_tool = DECK_TOOLS.contains(&name) || (name == "deck_queue_add" && a["now"].as_bool() == Some(true));
+    if deck_tool {
+        if let Ok(d) = arg_deck(a) {
+            return deck_touched(d);
+        }
+    }
+    if matches!(name, "skip" | "set_tempo" | "stop_set" | "start_set" | "play_next") {
+        if core.dj.lock().copilot.follow.is_some() {
+            return Some("The DJ is mixing by hand right now — the app follows their mix and hands back to you afterwards. Queue and plan instead.".into());
+        }
+        if matches!(name, "skip" | "set_tempo" | "stop_set") {
+            return deck_touched(0).or_else(|| deck_touched(1));
+        }
+    }
+    None
+}
+
 fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
     let e = |e: anyhow::Error| e.to_string();
+    if let Some(msg) = human_guard(core, name, a) {
+        return Err(msg);
+    }
     gesture(core, name, a);
     match name {
         "get_status" => {
             let st = core.engine.status();
             let stems = [0, 1].map(|i| core.deck_stems_state(&st.decks[i]));
+            let moves = core.human_moves(std::time::Duration::from_secs(300));
+            let working: Vec<usize> = (0..2).filter(|i| core.human_busy(*i).is_some()).map(|i| i + 1).collect();
             let dj = core.dj.lock();
             let deck = |i: usize| {
                 let d = &st.decks[i];
@@ -382,6 +420,11 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
                 "queue": dj.queue.iter().map(|id| json!({"id": id, "name": core.track_name(*id)})).collect::<Vec<_>>(),
                 "history": dj.history.iter().map(|id| json!({"id": id, "name": core.track_name(*id)})).collect::<Vec<_>>(),
                 "ai_planning": dj.agent_running,
+                "dj": {
+                    "recent_moves": moves,
+                    "following_your_mix": dj.copilot.follow.is_some(),
+                    "working_on_deck": working,
+                },
                 "controller": {
                     "connected": core.controller.lock().connected.clone(),
                     "midi_inputs": core.controller.lock().inputs.clone(),
@@ -479,6 +522,17 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             core.dj.lock().brief = Some(b.clone());
             core.log("user", format!("Brief: {b}"));
             Ok(json!({"ok": true}))
+        }
+        "build_set" => {
+            let ids: Vec<i64> = a["track_ids"].as_array().ok_or("track_ids required")?.iter().filter_map(|v| v.as_i64()).collect();
+            let replace = a["mode"].as_str() != Some("append");
+            if let Some(b) = a["brief"].as_str().filter(|b| !b.trim().is_empty()) {
+                core.dj.lock().brief = Some(b.to_string());
+            }
+            let overrides = a["overrides"].as_array().cloned().unwrap_or_default();
+            let lines = core.build_set(ids.clone(), replace, &overrides, a["start"].as_bool().unwrap_or(false)).map_err(e)?;
+            core.log("dj", format!("Set planned: {} track{}{}", ids.len(), if ids.len() == 1 { "" } else { "s" }, if replace { "" } else { " added" }));
+            Ok(json!({"transitions": lines, "queue": core.dj.lock().queue.iter().copied().collect::<Vec<_>>()}))
         }
         "queue_tracks" => {
             let ids: Vec<i64> = a["track_ids"].as_array().ok_or("track_ids required")?.iter().filter_map(|v| v.as_i64()).collect();
@@ -706,7 +760,7 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
                     }
                     let _ = core.app.emit("library://changed", ());
                     changed();
-                    Ok(json!({"ok": true, "message": format!("Rated {} track(s) {stars}★", ids.len())}))
+                    Ok(json!({"ok": true, "message": format!("Rated {} track(s) {stars} stars", ids.len())}))
                 }
                 other => Err(format!("unknown action {other}")),
             }
@@ -746,7 +800,18 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             Ok(json!({"ok": true, "message": m}))
         }
         "record_mix" => {
-            let m = if a["on"].as_bool().unwrap_or(true) { core.start_recording(true) } else { core.stop_recording(true).map(|p| format!("Saved the mix to {p}")) };
+            let on = a["on"].as_bool().unwrap_or(true);
+            let m = match (a["video"].as_bool().unwrap_or(false) || (!on && core.video.lock().is_some()), on) {
+                (true, true) => core.start_video(true),
+                (true, false) => {
+                    // rendering takes a while: do it in the background
+                    let c = core.clone();
+                    std::thread::spawn(move || c.stop_video(true));
+                    Ok("Stopped — the video is being rendered and will be in ~/Music/Waddle/Recordings".into())
+                }
+                (false, true) => core.start_recording(true),
+                (false, false) => core.stop_recording(true).map(|p| format!("Saved the mix to {p}")),
+            };
             Ok(json!({"ok": true, "message": m.map_err(e)?}))
         }
         "deck_fx" => {
@@ -868,7 +933,7 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
         }
         "stop_set" => {
             core.stop();
-            core.log("dj", "■ Stopped by the AI");
+            core.log("dj", "Stopped by the AI");
             Ok(json!({"ok": true}))
         }
         _ => Err(format!("unknown tool {name}")),

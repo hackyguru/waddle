@@ -4,11 +4,12 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, toast, importMusic, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
-import { Mixer } from "./components/Mixer";
+import { Mixer, quickTransition } from "./components/Mixer";
 import { Browser, Sidebar } from "./components/Browser";
 import { AudiusBrowser } from "./components/AudiusBrowser";
 import { AIPanel } from "./components/AIPanel";
 import { Preferences } from "./components/Preferences";
+import { Icon } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
 import { useDrag } from "./lib/drag";
 import { useLayout } from "./lib/layout";
@@ -26,10 +27,19 @@ function DragGhost() {
   const over = useDrag((s) => s.over);
   if (!p) return null;
   const [kind, d] = over?.split(":") ?? [];
-  const hint = kind === "deck" || kind === "queue" ? `→ Deck ${Number(d) + 1}` : "drop on a deck";
+  const onDeck = kind === "deck" || kind === "queue";
   return (
     <div className="drag-ghost" style={{ left: x + 14, top: y + 10 }}>
-      ♪ {p.label} <span className={over ? "ok" : "dim"}>{hint}</span>
+      <Icon name="note" size={12} /> {p.label}{" "}
+      <span className={over ? "ok" : "dim"}>
+        {onDeck ? (
+          <>
+            <Icon name="right" size={11} /> Deck {Number(d) + 1}
+          </>
+        ) : (
+          "drop on a deck"
+        )}
+      </span>
     </div>
   );
 }
@@ -52,30 +62,84 @@ function ControllerChip() {
     return () => clearInterval(i);
   }, []);
   if (!name) return null;
-  return <span className="ctl-chip" title="MIDI controller connected">🎛 {name}</span>;
+  return (
+    <span className="ctl-chip" title="MIDI controller connected">
+      <Icon name="sliders" size={12} /> {name}
+    </span>
+  );
 }
 
 function RecButton() {
   const rec = useStore((s) => s.ui?.recording ?? null);
+  const video = useStore((s) => !!s.ui?.recording_video);
+  const render = useStore((s) => s.ui?.video_render ?? null);
+  const [menu, setMenu] = useState(false);
+  const [busy, setBusy] = useState(false);
   const secs = rec ? Math.floor(rec[1]) : 0;
   const t = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: PointerEvent) => !(e.target as Element).closest?.(".rec-wrap") && setMenu(false);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [menu]);
+  const saved = (what: string, len: string) => (p: string) => toast(`${what} saved (${len})`, { label: "Show in Finder", run: () => api.revealFile(p) }, 8000);
+  const run = (p: Promise<unknown>) => {
+    setBusy(true);
+    p.catch((e) => toast(String(e), undefined, 10000)).finally(() => setBusy(false));
+  };
+  const click = () => {
+    if (render != null) return setMenu((m) => !m);
+    if (busy) return;
+    if (rec && video) run(api.recordVideo(false).then(saved("Video", t)));
+    else if (rec) run(api.record(false).then(saved("Mix", t)));
+    else setMenu((m) => !m);
+  };
+  const start = (kind: "audio" | "video") => {
+    setMenu(false);
+    run(kind === "audio" ? api.record(true) : api.recordVideo(true));
+  };
+  const label = render != null ? `Rendering ${Math.floor(render * 100)}%` : rec ? t : "Rec";
   return (
-    <button
-      className={`rec-btn ${rec ? "on" : ""}`}
-      data-ai="rec"
-      title={rec ? `Recording to ${rec[0]} — click to stop and save` : "Record the mix (what's playing on the master) to a WAV file in Music › Waddle › Recordings"}
-      onClick={() =>
-        rec
-          ? api
-              .record(false)
-              .then((p) => toast(`Mix saved (${t})`, { label: "Show in Finder", run: () => api.revealFile(p) }, 8000))
-              .catch((e) => toast(String(e)))
-          : api.record(true).catch((e) => toast(String(e)))
-      }
-    >
-      <span className="dot" />
-      {rec ? t : "Rec"}
-    </button>
+    <span className="rec-wrap">
+      <button
+        className={`rec-btn ${rec ? "on" : ""} ${render != null ? "rendering" : ""}`}
+        data-ai="rec"
+        title={render != null ? "Making the video" : rec ? "Stop and save" : "Record the mix"}
+        onClick={click}
+        style={render != null ? ({ "--p": `${render * 100}%` } as React.CSSProperties) : undefined}
+      >
+        <span className="dot" />
+        {video && rec && <span className="rec-kind">Video</span>}
+        {label}
+      </button>
+      {menu && (
+        <div className="rec-menu" role="menu">
+          {render != null ? (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(false);
+                api.cancelVideo();
+              }}
+            >
+              <b>Cancel video</b>
+            </button>
+          ) : (
+            <>
+              <button role="menuitem" onClick={() => start("audio")}>
+                <b>Audio</b>
+                <span>WAV</span>
+              </button>
+              <button role="menuitem" onClick={() => start("video")}>
+                <b>Video</b>
+                <span>MP4</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -93,7 +157,7 @@ function TopBar() {
       <div className="top-center">
         <div className="master-bpm">
           <span className="lbl">Master</span>
-          <span className="val">{master && master.bpm > 0 ? master.bpm.toFixed(2) : "---.--"}</span>
+          <span className="val">{master?.track_id && master.bpm > 0 ? master.bpm.toFixed(2) : "---.--"}</span>
           <span className="lbl">BPM</span>
         </div>
         {ui?.autopilot && <div className="pill auto">Autopilot</div>}
@@ -105,23 +169,52 @@ function TopBar() {
         onClick={() => useSamplerOpen.setState({ open: !samplerOpen })}
         title="Sampler — 16 pads of one-shots and loops, on the beat"
       >
-        ▦ Sampler
+        <Icon name="grid" size={13} />
+        Sampler
       </button>
       <RecButton />
       <WavesToggle />
       <div className="top-right">
         <ControllerChip />
         <span className="out" title="Audio output">
-          🔈 {ui?.engine.output || "…"}
-          {ui?.engine.cue_out && " · 🎧"}
+          <Icon name="speaker" size={13} /> {ui?.engine.output || "…"}
+          {ui?.engine.cue_out && (
+            <>
+              {" · "}
+              <Icon name="headphones" size={12} />
+            </>
+          )}
         </span>
         <Clock />
         <button className="icon-btn" title="Preferences (⌘,)" onClick={() => useStore.getState().setShowPrefs(true)}>
-          ⚙
+          <Icon name="settings" size={15} />
         </button>
       </div>
     </div>
   );
+}
+
+/** True while the window is at least `px` wide. */
+function useWide(px: number) {
+  const q = `(min-width: ${px}px)`;
+  const [on, setOn] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const f = () => setOn(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [q]);
+  return on;
+}
+
+function useWinH() {
+  const [h, setH] = useState(window.innerHeight);
+  useEffect(() => {
+    const f = () => setH(window.innerHeight);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  return h;
 }
 
 function WavesToggle() {
@@ -132,9 +225,7 @@ function WavesToggle() {
       onClick={() => useLayout.setState({ waves: !on })}
       title={on ? "Hide the big waveforms — more room for the decks and library" : "Show the big scrolling waveforms"}
     >
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-        <path d="M1 7h1M4 4v6M7 2v10M10 5v4M13 7h0" />
-      </svg>
+      <Icon name="waves" size={14} />
       Waves
     </button>
   );
@@ -143,7 +234,7 @@ function WavesToggle() {
 /** Drag to give the library more or less height; double-click for automatic. */
 function Splitter() {
   const drag = (e: RPointerEvent<HTMLDivElement>) => {
-    const lower = document.querySelector<HTMLElement>(".app > .lower");
+    const lower = document.querySelector<HTMLElement>(".main > .lower");
     if (!lower) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const y0 = e.clientY;
@@ -151,7 +242,9 @@ function Splitter() {
     const el = e.currentTarget;
     const move = (ev: PointerEvent) => {
       const max = window.innerHeight - 160;
-      useLayout.setState({ lowerH: Math.round(Math.max(190, Math.min(max, h0 + (y0 - ev.clientY)))) });
+      useLayout.setState({
+        lowerH: Math.round(Math.max(190, Math.min(max, h0 + (y0 - ev.clientY)))),
+      });
     };
     const up = () => {
       el.removeEventListener("pointermove", move);
@@ -175,7 +268,11 @@ function Splitter() {
 function ConnectModal() {
   const show = useStore((s) => s.showConnect);
   const setShow = useStore((s) => s.setShowConnect);
-  const [info, setInfo] = useState<{ mcp_url: string; claude_path: string | null; command: string } | null>(null);
+  const [info, setInfo] = useState<{
+    mcp_url: string;
+    claude_path: string | null;
+    command: string;
+  } | null>(null);
   const [copied, setCopied] = useState("");
   useEffect(() => {
     if (show) api.connectionInfo().then(setInfo);
@@ -237,21 +334,25 @@ function DropZone() {
   const [over, setOver] = useState(false);
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let dead = false;
     getCurrentWebview()
       .onDragDropEvent((e) => {
         const p = e.payload;
         // only real files from Finder (in-app drags don't use the native handler)
         if (p.type === "enter") setOver(p.paths.length > 0);
         else if (p.type === "over") {
-        }
-        else if (p.type === "leave") setOver(false);
+        } else if (p.type === "leave") setOver(false);
         else if (p.type === "drop") {
           setOver(false);
           if (p.paths.length) importMusic(p.paths);
         }
       })
-      .then((u) => (unlisten = u));
-    return () => unlisten?.();
+      // unmounted before the listener arrived (StrictMode): drop it, or every Finder drop imports twice
+      .then((u) => (dead ? u() : (unlisten = u)));
+    return () => {
+      dead = true;
+      unlisten?.();
+    };
   }, []);
   if (!over) return null;
   return (
@@ -292,32 +393,47 @@ export default function App() {
         e.preventDefault();
         useStore.getState().setShowPrefs(true);
       }
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "t" || e.key === "T") && !e.repeat) {
+        e.preventDefault();
+        quickTransition();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const waves = useLayout((s) => s.waves);
-  const lowerH = useLayout((s) => s.lowerH);
+  const docked = useWide(1380);
+  const savedLowerH = useLayout((s) => s.lowerH);
+  // a height saved on a bigger screen must still leave the decks room in this window
+  const winH = useWinH();
+  const lowerH = savedLowerH != null ? Math.max(190, Math.min(savedLowerH, winH - 340)) : null;
   return (
     <div className="app">
       <TopBar />
       <SamplerPanel />
-      {waves && (
-        <div className="waves">
-          <ScrollingWave deck={0} />
-          <ScrollingWave deck={1} />
+      <div className="workspace">
+        <div className="main">
+          {waves && (
+            <div className="waves">
+              <ScrollingWave deck={0} />
+              <ScrollingWave deck={1} />
+            </div>
+          )}
+          <div className={`decks ${lowerH != null ? "fill" : ""}`}>
+            <Deck deck={0} />
+            <Mixer />
+            <Deck deck={1} />
+          </div>
+          <Splitter />
+          <div className={`lower ${docked ? "docked" : ""}`} style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
+            <Sidebar />
+            <MainBrowser />
+            {!docked && <AIPanel />}
+          </div>
         </div>
-      )}
-      <div className={`decks ${lowerH != null ? "fill" : ""}`}>
-        <Deck deck={0} />
-        <Mixer />
-        <Deck deck={1} />
-      </div>
-      <Splitter />
-      <div className="lower" style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
-        <Sidebar />
-        <MainBrowser />
-        <AIPanel />
+        {docked && <AIPanel />}
       </div>
       <ConnectModal />
       <Preferences />

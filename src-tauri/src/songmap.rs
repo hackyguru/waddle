@@ -213,15 +213,34 @@ pub fn build(a: &Analysis, title: &str, lyrics: Option<&Lyrics>, vocal: Option<&
     SongMap { source, has_lyrics, parts, hooks, themes }
 }
 
-/// A hook sung inside bars [from, to): the loop for it, in bars of the track — from its
-/// downbeat, 1, 2 or 4 bars long (as long as the line, up to 4). The main hook first.
-pub fn hook_loop_in(map: &SongMap, from: f64, to: f64) -> Option<[f64; 2]> {
-    for h in &map.hooks {
-        for [s, e] in &h.at_bars {
-            let start = s.floor();
-            if start >= from && e.ceil() <= to {
-                let len = [1.0, 2.0, 4.0].into_iter().find(|l| e - start <= *l + 0.25).unwrap_or(4.0);
-                return Some([start, start + len]);
+/// A clean loop of a hook sung in bars [from, to): whole bars (1, 2 or 4) holding exactly one
+/// sung line — no word cut at either end and nothing from the lines around it, so it repeats
+/// as a phrase rather than broken words. `words` = every sung word's [start, end] in bars.
+pub fn hook_loop_in(map: &SongMap, words: &[[f64; 2]], from: f64, to: f64) -> Option<[f64; 2]> {
+    const EDGE: f64 = 0.03; // transcription timing slop, in bars
+    for h in map.hooks.iter().filter(|h| h.times >= 2) {
+        for &[s, e] in &h.at_bars {
+            // the line's own words (at_bars is rounded to the beat)
+            let own: Vec<[f64; 2]> = words.iter().copied().filter(|w| w[0] >= s - 0.26 && w[0] < e).collect();
+            let (Some(ls), Some(le)) = (own.iter().map(|w| w[0]).reduce(f64::min), own.iter().map(|w| w[1]).reduce(f64::max)) else { continue };
+            let first = ls.floor();
+            // a line that starts right on the bar: start a bar early so its first word is whole
+            let starts = if ls - first < EDGE { vec![first, first - 1.0] } else { vec![first] };
+            for b in starts {
+                for len in [1.0, 2.0, 4.0] {
+                    let end = b + len;
+                    if b < from || end > to || end < le + EDGE {
+                        continue;
+                    }
+                    let clean = words.iter().all(|w| {
+                        let inside_line = w[0] >= ls - 1e-6 && w[1] <= le + 1e-6;
+                        let touches = w[0] < end + EDGE && w[1] > b - EDGE;
+                        inside_line || !touches
+                    });
+                    if clean {
+                        return Some([b, end]);
+                    }
+                }
             }
         }
     }
@@ -299,8 +318,18 @@ mod tests {
         assert_eq!(at(40).part, "chorus");
         assert_eq!(at(16).lyric.as_deref(), Some("We get high on life till the day we die"));
         // the hook loop near the end of the second drop: a 2-bar line from its downbeat
-        assert_eq!(hook_loop_in(&m, 44.0, 62.0), Some([48.0, 50.0]));
-        assert_eq!(hook_loop_in(&m, 52.0, 62.0), None);
+        let words = |starts: &[f64]| -> Vec<[f64; 2]> { starts.iter().flat_map(|&b| [[b, b + 0.5], [b + 0.6, b + 1.1], [b + 1.2, b + 1.75]]).collect() };
+        let w = words(&[8.0, 12.0, 16.0, 20.0, 24.0, 40.0, 48.0]);
+        assert_eq!(hook_loop_in(&m, &w, 44.0, 62.0), Some([48.0, 50.0]));
+        assert_eq!(hook_loop_in(&m, &w, 52.0, 62.0), None);
+        // the next line starts before the loop would end: no loop with half of its words in it
+        let mut w2 = w.clone();
+        w2.extend(words(&[49.9]));
+        assert_eq!(hook_loop_in(&m, &w2, 44.0, 62.0), None);
+        // the line before still sings into the bar the hook starts in: not that occurrence
+        let mut w3 = w.clone();
+        w3.push([47.6, 48.2]);
+        assert_eq!(hook_loop_in(&m, &w3, 44.0, 62.0), None);
         // no lyrics yet: energy sections only
         let bare = build(&analysis(), "x", None, None);
         assert!(!bare.has_lyrics && bare.hooks.is_empty());

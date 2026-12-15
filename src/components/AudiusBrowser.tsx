@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { AudiusTrack, fmtTime, toast, useStore } from "../lib/api";
 import { addAudius, ensureAudius, searchAudius } from "../lib/audius";
 import { beginDrag, sendToDeck } from "../lib/drag";
+import { Icon } from "./ui";
 
-/** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, ✂. */
+/** Search Audius and use its tracks like local ones: drag onto a deck, 1 / 2, a segment. */
 export function AudiusBrowser() {
   const q = useStore((s) => s.audiusQuery);
   const results = useStore((s) => s.audiusResults);
@@ -77,10 +78,14 @@ export function AudiusBrowser() {
                 onPointerDown={(e) => beginDrag(e, { kind: "audius", track: t, label: t.title })}
                 title={`${t.title} — ${t.artist}\n${t.url}${t.mood ? `\nMood: ${t.mood}` : ""}`}
               >
-                <div className="td art">{t.artwork ? <img src={t.artwork} alt="" draggable={false} /> : <span>♫</span>}</div>
+                <div className="td art">{t.artwork ? <img src={t.artwork} alt="" draggable={false} /> : <Icon name="note" size={14} />}</div>
                 <div className="td grow">
                   {t.title}
-                  {ready && <span className="in-lib">✓ in library</span>}
+                  {ready && (
+                    <span className="in-lib">
+                      <Icon name="check" size={11} /> in library
+                    </span>
+                  )}
                 </div>
                 <div className="td grow dim2">
                   {t.artist} <span className="dim">@{t.handle}</span>
@@ -102,7 +107,7 @@ export function AudiusBrowser() {
                         2
                       </button>
                       <button className="mini seg" title="Pick a segment" onClick={(e) => (e.stopPropagation(), segment(t))}>
-                        ✂
+                        <Icon name="scissors" size={12} />
                       </button>
                       {!ready && (
                         <button className="mini" data-ai="audius-add" title="Add to your library" onClick={(e) => (e.stopPropagation(), addAudius(t))}>

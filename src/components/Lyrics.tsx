@@ -172,7 +172,9 @@ export function LyricsPanel({ deck, x, y, onClose }: { deck: number; x: number; 
   return (
     <div ref={ref} className="lyrics-panel" style={{ left, top, width: W }}>
       <div className="lp-head">
-        <span className="lp-title">Lyrics → Deck {deck + 1}</span>
+        <span className="lp-title">
+          Lyrics <Icon name="right" size={11} /> Deck {deck + 1}
+        </span>
         <select value={song ?? ""} onChange={(e) => setSong(e.target.value ? Number(e.target.value) : null)} title="Song to search">
           <option value="">Pick a song…</option>
           {songs.map((t) => (

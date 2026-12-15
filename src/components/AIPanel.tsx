@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, toast, trackName, useStore, type LogEntry } from "../lib/api";
+import { Icon } from "./ui";
+
+/** One-tap requests while a set is playing. */
+// Instant ones are handled by the app itself (no AI round trip); the AI polishes after.
+const QUICK: { label: string; instant?: () => Promise<unknown> }[] = [
+  { label: "More energy", instant: () => api.aiNudge("more_energy") },
+  { label: "Bring it down", instant: () => api.aiNudge("less_energy") },
+  { label: "Skip this one", instant: () => api.quickTransition() },
+  { label: "Surprise me", instant: () => api.aiNudge("surprise") },
+  { label: "Something vocal" },
+];
 
 const PRESETS = [
   { title: "Liquid DnB", brief: "Liquid drum & bass — start mellow and soulful, build to rolling by the end" },
@@ -14,22 +25,22 @@ type Block =
   | { t: "you" | "ai" | "say"; e: LogEntry }
   | { t: "event"; e: LogEntry; now: boolean }
   | { t: "error"; e: LogEntry }
-  | { t: "activity"; items: LogEntry[]; key: number };
+  | { t: "activity"; items: LogEntry[]; key: string };
 
 function toBlocks(log: LogEntry[]): Block[] {
   const out: Block[] = [];
-  log.forEach((e, i) => {
+  log.forEach((e) => {
     const k = e.kind;
     const last = out[out.length - 1];
     if (k === "system" || k === "tool") {
       if (last?.t === "activity") last.items.push(e);
-      else out.push({ t: "activity", items: [e], key: i });
+      else out.push({ t: "activity", items: [e], key: `${e.ts}:${e.text}` }); // stable once the log starts trimming
     } else if (k === "you" || k === "say") out.push({ t: k, e });
     else if (k === "ai") {
       if (last?.t === "ai") out[out.length - 1] = { t: "ai", e: { ...last.e, text: `${last.e.text}\n\n${e.text}` } };
       else out.push({ t: "ai", e });
     } else if (k === "error") out.push({ t: "error", e });
-    else out.push({ t: "event", e, now: /^▶ (Now playing|Set started|Starting with)/.test(e.text) });
+    else out.push({ t: "event", e, now: /^(▶ )?(Now playing|Set started|Starting with)/.test(e.text) });
   });
   return out;
 }
@@ -42,7 +53,9 @@ function Activity({ items }: { items: LogEntry[] }) {
   return (
     <div className={`act ${open ? "open" : ""}`}>
       <button className="act-head" onClick={() => setOpen(!open)} title={open ? "Hide" : "Show all"}>
-        <span className="act-caret">{open ? "▾" : "▸"}</span>
+        <span className="act-caret">
+          <Icon name={open ? "down" : "chevronRight"} size={12} />
+        </span>
         <span className="act-text">{open ? `${items.length} update${items.length === 1 ? "" : "s"}` : last.text}</span>
         {!open && items.length > 1 && <span className="act-count">+{items.length - 1}</span>}
       </button>
@@ -70,6 +83,8 @@ export function AIPanel() {
   const blocks = useMemo(() => toBlocks(log), [log]);
 
   useEffect(() => {
+    // before the first message the welcome sits at the top; don't scroll it away
+    if (!log.some((e) => e.kind === "you" || e.kind === "ai")) return;
     feed.current?.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
   }, [log.length, ui?.agent_running]);
 
@@ -96,32 +111,42 @@ export function AIPanel() {
         <div className="ai-id">
           <div className="ai-name">AI DJ</div>
           <div className="ai-status">
-            <span className={`dot ${status}`} />
-            {status === "planning" ? "Planning the set…" : status === "connected" ? "Claude Code ready" : "No AI connected"}
+            <span className={`dot ${ui?.following ? "following" : status}`} />
+            {ui?.following ? "Following your mix" : status === "planning" ? "Planning the set…" : status === "connected" ? "Claude Code ready" : "No AI connected"}
           </div>
         </div>
         <div className="ai-actions">
           {armed && (
-            <button className="hbtn" data-ai="mixnow" title="Mix into the next track now" onClick={() => api.skip().catch((e) => toast(String(e)))}>
-              ⏭ <span>Mix now</span>
+            <button className="hbtn" data-ai="mixnow" title="Mix into the next track now" onClick={() => api.quickTransition().catch((e) => toast(String(e)))}>
+              <Icon name="next" size={13} /> <span>Mix now</span>
             </button>
           )}
           {playing ? (
             <button className="hbtn stop" data-ai="stop" title="Stop the set" onClick={() => api.stopSet()}>
-              ■ <span>Stop</span>
+              <Icon name="stop" size={11} /> <span>Stop</span>
             </button>
           ) : (
             <button className="hbtn go" data-ai="start" title="Start from the queue" onClick={() => api.startSet().then(toast).catch((e) => toast(String(e)))}>
-              ▶ <span>Start</span>
+              <Icon name="play" size={12} /> <span>Start</span>
             </button>
           )}
           <button className="ai-connect" title="Connect your AI" onClick={() => setShowConnect(true)}>
-            ⚡
+            <Icon name="plug" size={14} />
           </button>
         </div>
       </div>
 
-      {armed && (
+      {ui?.following && (
+        <div className="next-card following">
+          <div className="next-label">
+            <span>You're mixing</span>
+            <span className="next-src">you</span>
+          </div>
+          <div className="next-track">{ui.following}</div>
+        </div>
+      )}
+
+      {armed && !ui?.following && (
         <div className="next-card">
           <div className="next-label">
             <span>Next mix</span>
@@ -165,20 +190,24 @@ export function AIPanel() {
           if (b.t === "say")
             return (
               <div key={i} className="say-card">
-                <span className="say-mark">♪</span>
+                <span className="say-mark">
+                  <Icon name="note" size={12} />
+                </span>
                 <span>{b.e.text}</span>
               </div>
             );
           if (b.t === "error")
             return (
               <div key={i} className="ev error">
-                <span className="ev-icon">!</span>
+                <span className="ev-icon">
+                  <Icon name="alert" size={13} />
+                </span>
                 <span className="ev-text">{b.e.text}</span>
               </div>
             );
           return (
             <div key={i} className={`ev ${"now" in b && b.now ? "now" : ""}`}>
-              <span className="ev-text">{b.e.text.replace(/^▶ /, "")}</span>
+              <span className="ev-text">{b.e.text.replace(/^[▶■] /, "")}</span>
               <span className="ev-time">{hhmm(b.e.ts)}</span>
             </div>
           );
@@ -195,13 +224,26 @@ export function AIPanel() {
       </div>
 
       <div className="composer">
+        {playing && !ui?.following && (
+          <div className="quick">
+            {QUICK.filter((q) => q.instant || !ui?.agent_running).map((q) => (
+              <button
+                key={q.label}
+                className="quick-chip"
+                onClick={() => (q.instant ? q.instant().catch((e) => toast(String(e))) : submit(q.label))}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="input-wrap">
           <textarea
             placeholder={playing ? "“Play High On Life next”, “more energy”…" : "“Liquid DnB, mellow to rolling”…"}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit(text);
               }
@@ -215,11 +257,11 @@ export function AIPanel() {
           />
           {ui?.agent_running ? (
             <button className="send stop" title="Stop the AI" onClick={() => api.aiStop()}>
-              ■
+              <Icon name="stop" size={12} />
             </button>
           ) : (
             <button className="send" title="Send (Enter)" disabled={!text.trim()} onClick={() => submit(text)}>
-              ↑
+              <Icon name="send" size={15} />
             </button>
           )}
         </div>

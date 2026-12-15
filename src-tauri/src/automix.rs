@@ -205,6 +205,111 @@ pub fn next_drop(a: &Analysis, bar: f64) -> Option<f64> {
     a.sections.iter().map(|s| (s.kind.as_str(), s.start_bar as f64)).find(|&(k, b)| k == "drop" && b >= bar + 0.25).map(|(_, b)| landing(a, b))
 }
 
+/// Where a quick transition starts mixing out of the playing song.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Exit {
+    /// Bar the mix starts on (a phrase start).
+    pub bar: f64,
+    /// How long the blend can be from there.
+    pub length: f64,
+    /// What a DJ would call that moment.
+    pub why: &'static str,
+}
+
+/// The best moment to start mixing out of the playing song from `now_bar`, waiting at most
+/// `max_wait` bars — what a DJ listens for: the end of a drop, the way into a breakdown or
+/// the outro, a vocal line finishing; never into the middle of a drop or over the singing.
+/// `vocal` = vocal loudness per bar, once the song's vocals are known.
+/// `lengths`: the mix lengths wanted, longest first (a shorter one where a long one won't fit).
+pub fn pick_exit(a: &Analysis, vocal: Option<&[f32]>, now_bar: f64, max_wait: f64, lengths: &[f64]) -> Exit {
+    let bars = a.bars as f64;
+    let first = ((now_bar + 1.0) / 8.0).ceil() * 8.0;
+    let mut cands: Vec<f64> = (0..).map(|k| first + 8.0 * k as f64).take_while(|p| *p <= now_bar + max_wait).collect();
+    for s in &a.sections {
+        for b in [s.start_bar as f64, s.end_bar as f64] {
+            if b >= now_bar + 1.0 && b <= now_bar + max_wait && !cands.contains(&b) {
+                cands.push(b);
+            }
+        }
+    }
+    let vmed = vocal.and_then(|v| {
+        let mut x: Vec<f32> = v.iter().copied().filter(|x| *x > 1e-4).collect();
+        x.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        (x.len() >= 8).then(|| x[x.len() / 2])
+    });
+    let vmean = |a0: f64, a1: f64| -> Option<f32> {
+        let (v, m) = (vocal?, vmed?);
+        let (i0, i1) = (a0.max(0.0) as usize, (a1.max(0.0) as usize).min(v.len()));
+        (i1 > i0).then(|| v[i0..i1].iter().sum::<f32>() / (i1 - i0) as f32 / m)
+    };
+    let energy = |b: f64| a.bar_energy.get(b.max(0.0) as usize).copied().unwrap_or(0.0) as f64;
+    for &length in lengths {
+        let best = cands
+            .iter()
+            .copied()
+            .filter(|p| p + length <= bars)
+            .map(|p| {
+                let mut score = -0.05 * (p - now_bar);
+                let mut why = "the next phrase";
+                let at = |k: &str| a.sections.iter().any(|s| s.kind == k && s.start_bar as f64 == p);
+                if a.sections.iter().any(|s| s.kind == "drop" && s.end_bar as f64 == p) {
+                    score += 3.0;
+                    why = "the end of the drop";
+                } else if at("outro") {
+                    score += 3.0;
+                    why = "the outro";
+                } else if at("breakdown") {
+                    score += 2.5;
+                    why = "the breakdown";
+                } else if a.sections.iter().any(|s| s.kind == "drop" && (s.start_bar as f64) <= p && p < s.end_bar as f64) {
+                    score -= 2.0; // cutting a drop off halfway
+                }
+                if a.sections.iter().any(|s| s.start_bar as f64 == p || s.end_bar as f64 == p) {
+                    score += 1.0;
+                }
+                if p >= 1.0 && energy(p) < 0.85 * energy(p - 1.0) {
+                    score += 0.5;
+                }
+                if let Some(v) = vmean(p, p + length.min(16.0)) {
+                    score -= 1.5 * v.min(2.0) as f64; // singing all over the blend
+                    if vmean(p - 2.0, p).unwrap_or(0.0) > 0.8 && vmean(p, p + 4.0).unwrap_or(1.0) < 0.35 {
+                        score += 1.0;
+                        if why == "the next phrase" {
+                            why = "the end of the vocal";
+                        }
+                    }
+                }
+                (p, score, why)
+            })
+            .max_by(|x, y| x.1.partial_cmp(&y.1).unwrap().then(y.0.partial_cmp(&x.0).unwrap()));
+        if let Some((bar, _, why)) = best {
+            return Exit { bar, length, why };
+        }
+    }
+    // the song is nearly over: a short mix from the next bar
+    let bar = (now_bar + 1.0).floor();
+    let short = lengths.last().copied().unwrap_or(8.0);
+    Exit { bar, length: (bars - bar).clamp(short.min(1.0), short.max(1.0)), why: "the end of the song" }
+}
+
+/// The style a DJ would reach for between two tracks: drum & bass and other fast music
+/// bass-swaps, house / techno / pop blend long, a tempo gap too big to beat-match echoes out
+/// (or brakes, for a big jump down in tempo or energy).
+pub fn auto_style(from: &Track, to: &Track, fa: &Analysis, ta: &Analysis, master_bpm: f64) -> Style {
+    let (_, synced) = sync_rate(master_bpm, ta.bpm);
+    if !synced {
+        let down = ta.bpm < master_bpm * 0.8 && to.energy.unwrap_or(5.0) + 1.0 < from.energy.unwrap_or(5.0);
+        return if down { Style::Brake } else { Style::EchoOut };
+    }
+    let genre = |t: &Track| t.genre.to_lowercase();
+    let fast = fa.bpm.max(ta.bpm) >= 150.0 || ["drum", "dnb", "jungle", "dubstep", "breaks"].iter().any(|g| genre(from).contains(g) || genre(to).contains(g));
+    if fast {
+        Style::BassSwap
+    } else {
+        Style::Blend
+    }
+}
+
 pub fn auto_plan(from: &Track, to: &Track, style: Style) -> TransitionPlan {
     TransitionPlan {
         from_track_id: from.id,
@@ -433,7 +538,17 @@ pub fn compile(
         let mut m = vec![(sw0, 1.0), (swap, 0.5)];
         m.extend(fade_out(swap, (swap + 2.0).min(l)).into_iter().skip(1).map(|(b, v)| (b, v * 0.5)));
         stem_lanes.push(sl(from_deck, 1, m));
-        stem_lanes.push(sl(to_deck, 0, vec![(0.0, 0.0), (l - 1.0, 0.0), (l, 1.0)]));
+        // one singer at a time: the carried vocal is gone before the new one comes in
+        stem_lanes.push(sl(from_deck, 0, vec![(0.0, 1.0), (l - 0.5, 1.0), (l - 0.25, 0.0)]));
+        stem_lanes.push(sl(to_deck, 0, vec![(0.0, 0.0), (l - 0.25, 0.0), (l, 1.0)]));
+    } else if matches!(r.style, Style::Blend | Style::BassSwap | Style::FilterSweep) && plan.automation.is_empty() {
+        // one singer at a time (once the songs are split into vocals / music): the new song
+        // comes in without its vocals; on the swap the old vocal steps out and the new one
+        // takes over, so the two never sing over each other
+        let sl = |deck: usize, part: usize, pts: Vec<(f64, f32)>| (deck, part, Lane { deck, param: Param::Volume, points: pts.into_iter().map(|(b, v)| (b * 4.0, v)).collect() });
+        let s = swap.max(beat);
+        stem_lanes.push(sl(from_deck, 0, vec![(0.0, 1.0), (s - beat, 1.0), (s, 0.0)]));
+        stem_lanes.push(sl(to_deck, 0, vec![(0.0, 0.0), (s - beat / 2.0, 0.0), (s, 1.0)]));
     }
 
     let mut out: Vec<Lane> = Vec::new();
@@ -515,6 +630,7 @@ pub fn compile(
         saved_stems: [[1.0; 2]; 2],
         to_semis: r.key_shift as f32,
         out_loop: if carry { r.hook_loop_sec.map(|[s, e]| (swap * 4.0, s, e)) } else { None },
+        hook_on: false,
     }
 }
 
@@ -791,4 +907,53 @@ mod tests {
         assert_eq!(pick_opener(&lib, "warm up with house then drum & bass"), Some(2));
         assert_eq!(pick_opener(&lib, "drum and bass, then house"), Some(3));
     }
+    #[test]
+    fn a_quick_mix_waits_for_the_end_of_the_drop_not_the_middle() {
+        let a = track(160, &[("intro", 0, 16), ("drop", 16, 48), ("breakdown", 48, 64), ("drop", 64, 96), ("outro", 96, 160)]);
+        // pressed in the middle of the first drop: wait for it to end (bar 48), not bar 32
+        let e = pick_exit(&a, None, 30.0, 32.0, &[24.0, 16.0, 8.0]);
+        assert_eq!((e.bar, e.why), (48.0, "the end of the drop"));
+        // too far away: the best of what's in reach, never the middle of the drop
+        let e = pick_exit(&a, None, 66.0, 16.0, &[24.0, 16.0, 8.0]);
+        assert!(e.bar > 66.0 && e.bar <= 82.0);
+        // right at the end: still something, short
+        let e = pick_exit(&a, None, 150.0, 32.0, &[24.0, 16.0, 8.0]);
+        assert!(e.bar >= 151.0 && e.bar + e.length <= 160.0);
+    }
+
+    #[test]
+    fn a_quick_mix_stays_off_the_singing() {
+        let a = track(128, &[]);
+        let mut v = vec![0.0f32; 128];
+        for b in [(0..24), (40..64)] {
+            for i in b {
+                v[i] = 1.0;
+            }
+        }
+        // singing up to bar 24, a gap, then singing again from 40: leave as the line ends
+        let e = pick_exit(&a, Some(&v), 10.0, 32.0, &[24.0, 16.0, 8.0]);
+        assert_eq!((e.bar, e.why), (24.0, "the end of the vocal"));
+    }
+
+    #[test]
+    fn a_blend_never_has_two_singers() {
+        let a = track(128, &[("intro", 0, 16), ("drop", 16, 64), ("outro", 64, 128)]);
+        for style in [Style::Blend, Style::BassSwap, Style::FilterSweep] {
+            for carry in [false, true] {
+                let p = plan(style);
+                let mut r = resolve(&p, &a, &a, 128.0);
+                r.vocal_carry = carry;
+                let c = compile(1, &p, &r, &a, 0, 1);
+                let voc = |d: usize| c.stem_lanes.iter().find(|x| x.0 == d && x.1 == 0).map(|x| x.2.clone());
+                let (o, i) = (voc(0).expect("outgoing vocal lane"), voc(1).expect("incoming vocal lane"));
+                let mut b = 0.0;
+                while b <= c.length_beats {
+                    let (ov, iv) = (o.value_at(b), i.value_at(b));
+                    assert!(ov.min(iv) < 0.5, "{style:?} carry={carry}: both singing at beat {b} ({ov}, {iv})");
+                    b += 0.125;
+                }
+            }
+        }
+    }
+
 }

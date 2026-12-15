@@ -71,7 +71,7 @@ export function SmartEditor({ id, x, y, onClose }: { id: number | null; x: numbe
         {range("Energy", "energy_min", "energy_max", ["1", "10"])}
         {field("Keys", "keys", "8A, 9A", 120)}
         {field("Mixes with", "compatible_with", "e.g. 8A", 60)}
-        {field("Rating ≥", "rating_min", "★ 0–5", 60)}
+        {field("Rating ≥", "rating_min", "0–5", 60)}
         {field("At most", "limit", "songs (newest)", 100)}
       </div>
       <div className="sr-actions">

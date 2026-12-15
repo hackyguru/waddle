@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, IMPORT_EXTENSIONS, toast, useStore, type SamplerSlot } from "../lib/api";
-import { Popover } from "./ui";
+import { Icon, Popover } from "./ui";
 
 const BUILTINS = [
   "Air horn", "Siren", "Riser", "Impact", "Kick", "Clap", "Snare roll", "Laser",
@@ -42,7 +42,7 @@ export function SamplerPanel() {
           <input type="range" min={0} max={1.2} step={0.01} value={vol} onChange={(e) => api.samplerVolume(Number(e.target.value))} />
         </label>
         <button className="pbtn sm" onClick={() => useSamplerOpen.setState({ open: false })} title="Close">
-          ✕
+          <Icon name="x" size={13} />
         </button>
       </div>
       <div className="sampler-pads">
@@ -63,7 +63,7 @@ export function SamplerPanel() {
             >
               <span className="snum">{i + 1}</span>
               <span className="sname">{s?.name ?? "—"}</span>
-              {s?.looped && <span className="sloop">⟳</span>}
+              {s?.looped && <Icon name="loop" size={10} className="sloop" />}
             </button>
           );
         })}
@@ -133,7 +133,8 @@ export function SamplerPanel() {
               if (typeof f === "string") run(api.samplerAssign(i, { file: f }));
             }}
           >
-            📂 Load an audio file…<small>Up to 30 seconds</small>
+            <Icon name="folder" />
+            Load an audio file…<small>Up to 30 seconds</small>
           </button>
           {slot && (
             <button
@@ -144,7 +145,8 @@ export function SamplerPanel() {
                 run(api.samplerAssign(i, { clear: true }));
               }}
             >
-              ✕ Empty this pad
+              <Icon name="x" />
+              Empty this pad
             </button>
           )}
         </Popover>

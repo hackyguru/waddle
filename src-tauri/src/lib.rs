@@ -5,11 +5,13 @@ pub mod stems;
 pub mod lyrics;
 pub mod analysis;
 pub mod automix;
+mod copilot;
 mod core;
 pub mod decode;
 pub mod engine;
 pub mod fx;
 pub mod recorder;
+pub mod viz;
 pub mod sampler;
 pub mod library;
 mod mcp;
@@ -93,6 +95,7 @@ async fn load_deck(core: CoreState<'_>, deck: usize, track_id: i64) -> Result<Op
     tauri::async_runtime::spawn_blocking(move || {
         let st = core.engine.status();
         let deck = deck.min(1);
+        core.human(Some(deck), &format!("loaded {}", core.track_name(track_id)));
         let autopilot = core.dj.lock().autopilot;
         if autopilot && st.decks[st.master].playing && deck != st.master {
             return core.play_next(track_id, true).map(Some).map_err(err);
@@ -114,6 +117,7 @@ async fn play_next(core: CoreState<'_>, track_id: i64, soon: bool) -> Result<Str
 
 #[tauri::command]
 fn deck_play(core: CoreState, deck: usize) {
+    core.human(Some(deck), "play");
     core.deck_play(deck);
 }
 
@@ -135,31 +139,36 @@ fn make_stems(
 
 #[tauri::command]
 fn set_deck_stems(core: CoreState, deck: usize, vocals: bool, music: bool) -> Result<String, String> {
+    core.human(Some(deck.min(1)), &format!("vocals {} music {}", if vocals { "on" } else { "off" }, if music { "on" } else { "off" }));
     core.set_deck_stems(deck, vocals, music, false).map_err(err)
 }
 
 #[tauri::command]
 fn deck_eject(core: CoreState, deck: usize) {
-    core.deck_eject(deck);
+    core.human_eject(deck.min(1));
 }
 
 #[tauri::command]
 fn deck_pause(core: CoreState, deck: usize) {
+    core.human(Some(deck), "pause");
     core.engine.send(Cmd::Pause(deck.min(1)));
 }
 
 #[tauri::command]
 fn deck_seek(core: CoreState, deck: usize, sec: f64) {
+    core.human_seek(deck.min(1), "moved the playhead");
     core.engine.send(Cmd::Seek { deck: deck.min(1), sec });
 }
 
 #[tauri::command]
 fn set_param(core: CoreState, deck: usize, param: Param, value: f32) {
+    core.human(Some(deck), &format!("{} {:.2}", format!("{param:?}").to_lowercase(), value));
     core.engine.send(Cmd::SetParam { deck: deck.min(1), param, value });
 }
 
 #[tauri::command]
 fn set_crossfader(core: CoreState, value: f32) {
+    core.human(None, &format!("crossfader {value:+.2}"));
     core.engine.send(Cmd::SetCrossfader(value));
 }
 
@@ -282,27 +291,37 @@ async fn lyric_loop(
 
 #[tauri::command]
 fn set_loop_region(core: CoreState, deck: usize, start_sec: f64, end_sec: f64) -> Result<(f64, f64), String> {
+    core.human(Some(deck.min(1)), "set a loop");
     core.set_loop_region(deck, start_sec, end_sec).map_err(err)
 }
 
 #[tauri::command]
 fn mix_to(core: CoreState, deck: usize, style: String, bars: Option<f64>) -> Result<String, String> {
     let style: automix::Style = serde_json::from_value(json!(style)).map_err(|_| format!("unknown style {style}"))?;
+    core.human(Some(deck.min(1)), "mix to this deck");
     core.mix_to(deck, style, bars, false).map_err(err)
 }
 
 #[tauri::command]
 fn set_loop_fade(core: CoreState, deck: usize, fade_in: f32, fade_out: f32) -> String {
+    core.human(Some(deck.min(1)), "loop fades");
     core.set_loop_fade(deck, fade_in, fade_out, false)
 }
 
 #[tauri::command]
 fn deck_perf(core: CoreState, deck: usize, action: String, value: Option<f64>) -> Result<String, String> {
+    let what = format!("{}{}", action.replace('_', " "), value.map(|v| format!(" {v}")).unwrap_or_default());
+    if matches!(action.as_str(), "beat_jump" | "loop_move") {
+        core.human_seek(deck.min(1), &what);
+    } else {
+        core.human(Some(deck.min(1)), &what);
+    }
     core.deck_perf(deck, &action, value, false).map_err(err)
 }
 
 #[tauri::command]
 fn set_fx(core: CoreState, deck: usize, kind: Option<String>, beats: Option<f32>, level: Option<f32>, on: Option<bool>, for_beats: Option<f64>) -> Result<String, String> {
+    core.human(Some(deck.min(1)), &format!("fx {}", kind.as_deref().unwrap_or("")));
     let kind = match kind {
         Some(k) => Some(serde_json::from_value::<fx::FxKind>(json!(k)).map_err(|_| format!("unknown effect {k}"))?),
         None => None,
@@ -391,17 +410,33 @@ fn record(core: CoreState, on: bool) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn record_video(core: CoreState<'_>, on: bool) -> Result<String, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || if on { core.start_video(false) } else { core.stop_video(false) })
+        .await
+        .map_err(err)?
+        .map_err(err)
+}
+
+#[tauri::command]
+fn cancel_video(core: CoreState) {
+    core.cancel_video();
+}
+
+#[tauri::command]
 fn reveal_file(path: String) -> Result<(), String> {
     std::process::Command::new("open").arg("-R").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn set_manual_rate(core: CoreState, deck: usize, rate: f64) {
+    core.human(Some(deck.min(1)), "tempo fader");
     core.set_manual_rate(deck.min(1), rate.clamp(0.05, 2.0));
 }
 
 #[tauri::command]
 fn exit_loop(core: CoreState, deck: usize) -> Result<String, String> {
+    core.human(Some(deck.min(1)), "left the loop");
     core.exit_loop(deck, false).map_err(err)
 }
 
@@ -422,6 +457,7 @@ fn deck_queue_clear(core: CoreState, deck: usize) {
 
 #[tauri::command]
 fn set_repeat(core: CoreState, deck: usize, on: bool) {
+    core.human(Some(deck.min(1)), if on { "repeat on" } else { "repeat off" });
     core.set_repeat(deck, on);
 }
 
@@ -451,27 +487,66 @@ fn ai_gesture_done(core: CoreState, id: u64) {
 #[tauri::command]
 fn stop_set(core: CoreState) {
     core.stop();
-    core.log("dj", "■ Stopped");
+    core.log("dj", "Stopped");
+}
+
+#[tauri::command]
+async fn quick_transition(core: CoreState<'_>, style: Option<String>) -> Result<String, String> {
+    let style: Option<automix::Style> = match style {
+        Some(s) => Some(serde_json::from_value(json!(s)).map_err(|_| format!("unknown style {s}"))?),
+        None => None,
+    };
+    let core = core.inner().clone();
+    core.human(None, "quick transition");
+    tauri::async_runtime::spawn_blocking(move || core.quick_transition(style)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+async fn ai_nudge(core: CoreState<'_>, kind: String) -> Result<String, String> {
+    let core = core.inner().clone();
+    let kind = match kind.as_str() {
+        "more_energy" => copilot::Nudge::MoreEnergy,
+        "less_energy" => copilot::Nudge::LessEnergy,
+        "surprise" => copilot::Nudge::Surprise,
+        _ => return Err(format!("unknown request {kind}")),
+    };
+    tauri::async_runtime::spawn_blocking(move || core.nudge(kind)).await.map_err(err)?.map_err(err)
 }
 
 #[tauri::command]
 fn skip(core: CoreState) -> Result<String, String> {
+    core.human(None, "mix now");
     core.skip().map_err(err)
 }
 
 #[tauri::command]
-fn ai_brief(core: CoreState, brief: String) -> Result<(), String> {
+async fn ai_brief(core: CoreState<'_>, brief: String) -> Result<(), String> {
     let brief = brief.trim().to_string();
     if brief.is_empty() {
         return Err("Describe the set you want".into());
     }
     let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || ai_brief_blocking(core, brief)).await.map_err(err)?
+}
+
+fn ai_brief_blocking(core: Arc<Core>, brief: String) -> Result<(), String> {
     core.dj.lock().agent_failures = 0;
     core.log("you", brief.clone());
+    // simple requests ("skip", "more energy", "play X next") happen at once, without the AI
+    match core.instant(&brief) {
+        Some(Ok(msg)) => {
+            core.log("dj", msg);
+            return Ok(());
+        }
+        Some(Err(e)) => {
+            core.log("error", e.to_string());
+            return Ok(());
+        }
+        None => {}
+    }
     if core.claude.lock().is_none() {
         core.dj.lock().brief = Some(brief.clone());
         core.log("system", "Claude Code wasn't found on this Mac — using the built-in autopilot (tempo/key/keyword matching). Connect an AI from the plug icon for real DJ planning.");
-        drop(core.dj.lock());
         let playing = core.engine.status().decks.iter().any(|d| d.playing);
         if !playing {
             let all = core.lib.all();
@@ -614,11 +689,13 @@ fn midi_clear_learned(core: CoreState, index: Option<usize>) -> Result<(), Strin
 
 #[tauri::command]
 fn deck_cue(core: CoreState, deck: usize, down: bool) {
+    core.human_seek(deck.min(1), "cue");
     core.deck_cue(deck.min(1), down);
 }
 
 #[tauri::command]
 fn deck_sync(core: CoreState, deck: usize) {
+    core.human(Some(deck.min(1)), "sync");
     core.engine.send(Cmd::Sync { deck: deck.min(1) });
 }
 
@@ -634,6 +711,11 @@ fn set_cue_mix(core: CoreState, value: f32) {
 
 #[tauri::command]
 fn hot_cue(core: CoreState, deck: usize, index: usize, clear: bool) {
+    if clear {
+        core.human(Some(deck.min(1)), "cleared a hot cue");
+    } else {
+        core.human_seek(deck.min(1), &format!("hot cue {}", index + 1));
+    }
     core.hot_cue(deck.min(1), index, clear);
 }
 
@@ -644,6 +726,9 @@ fn hot_cue_meta(core: CoreState, track_id: i64, index: usize, name: Option<Strin
 
 #[tauri::command]
 fn memory_cue(core: CoreState, deck: usize, op: String, index: Option<usize>, name: Option<String>) -> Result<library::TrackCues, String> {
+    if op != "add" && op != "delete" && op != "rename" {
+        core.human_seek(deck.min(1), "jumped to a memory cue");
+    }
     core.memory_cue(deck, &op, index, name).map_err(err)
 }
 
@@ -683,6 +768,8 @@ pub fn run() {
                 gestures: Mutex::new(Default::default()),
                 cursor_alive: Mutex::new(None),
                 recording: Mutex::new(None),
+                video: Mutex::new(None),
+                video_job: Mutex::new(None),
                 sampler: Mutex::new(Vec::new()),
                 cue_preview: Mutex::new([false; 2]),
                 audio_before_controller: Mutex::new(None),
@@ -731,6 +818,9 @@ pub fn run() {
             deck_perf,
             set_fx,
             record,
+            record_video,
+            ai_nudge,
+            cancel_video,
             grid_edit,
             sampler_bank,
             sampler_play,
@@ -750,6 +840,7 @@ pub fn run() {
             exit_loop,
             set_loop_fade,
             mix_to,
+            quick_transition,
             set_loop_region,
             find_lyric,
             lyric_loop,

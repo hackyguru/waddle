@@ -122,6 +122,8 @@ pub struct CompiledTransition {
     /// Hook loop: at this beat of the mix the outgoing deck loops [start, end) seconds
     /// (a 2-bar vocal phrase) until the mix ends.
     pub out_loop: Option<(f64, f64, f64)>,
+    /// The hook loop has started (so it's the mix's, not a loop the DJ set).
+    pub hook_on: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -326,6 +328,8 @@ pub struct EngineStatus {
     pub master: usize,
     pub transition: Option<TransitionStatus>,
     pub last_done_transition: u64,
+    /// The last transition a human called off mid-mix.
+    pub last_aborted_transition: u64,
     pub sample_rate: u32,
     pub master_level: f32,
     pub output: String,
@@ -1005,6 +1009,8 @@ struct Engine {
     master: usize,
     trans: Option<(Box<CompiledTransition>, TState)>,
     last_done: u64,
+    /// The last transition a human called off (stopped the incoming deck mid-mix).
+    last_aborted: u64,
     sr: f64,
     rx: Receiver<Cmd>,
     garbage: Sender<Arc<TrackBuf>>,
@@ -1030,6 +1036,7 @@ impl Engine {
             master: 0,
             trans: None,
             last_done: 0,
+            last_aborted: 0,
             sr,
             rx,
             garbage,
@@ -1514,7 +1521,10 @@ impl Engine {
         match state {
             TState::Armed => {
                 let fd = &self.decks[from];
-                if !fd.playing || fd.buf.is_none() || self.decks[to].buf.is_none() {
+                // a human already started the incoming deck (their own mix): never fire into
+                // it — the director sees it and stands down
+                let human_started = !t.keep_in && (self.decks[to].playing || self.decks[to].pending_start.is_some());
+                if !fd.playing || fd.buf.is_none() || self.decks[to].buf.is_none() || human_started {
                     self.trans = Some((t, TState::Armed));
                     return;
                 }
@@ -1568,6 +1578,7 @@ impl Engine {
                 if let Some((at, s, e)) = t.out_loop.filter(|l| eb >= l.0) {
                     let _ = at;
                     t.out_loop = None;
+                    t.hook_on = true;
                     let fd = &mut self.decks[from];
                     if let Some(sr) = fd.buf.as_ref().map(|b| b.sr as f64) {
                         fd.mloop = Some([s * sr, e * sr]);
@@ -1577,6 +1588,28 @@ impl Engine {
                 for ev in t.fx.iter_mut().filter(|e| !e.done && e.beat <= eb) {
                     ev.done = true;
                     self.decks[ev.deck.min(1)].fx.set(ev.kind, ev.beats, ev.level, ev.on, None);
+                }
+                if !self.decks[to].playing && !self.decks[to].ended && self.decks[from].playing {
+                    // a human stopped the incoming track mid-mix: call the mix off and keep the
+                    // outgoing track going (back to its own settings, except what they changed)
+                    let fd = &mut self.decks[from];
+                    for p in Param::ALL {
+                        if !self.overrides[from][p as usize] {
+                            fd.params[p as usize] = p.default_value();
+                        }
+                    }
+                    if fd.mloop_on && t.hook_on {
+                        fd.mloop_on = false;
+                        fd.mloop = None;
+                    }
+                    if !t.stem_lanes.is_empty() {
+                        for d in 0..2 {
+                            self.decks[d].stem_target = t.saved_stems[d];
+                        }
+                    }
+                    self.overrides = [[false; 7]; 2];
+                    self.last_aborted = t.id;
+                    return;
                 }
                 if eb >= t.length_beats || !self.decks[to].playing {
                     let fd = &mut self.decks[from];
@@ -1986,6 +2019,7 @@ impl Engine {
         st.crossfader = self.xfader;
         st.master = self.master;
         st.last_done_transition = self.last_done;
+        st.last_aborted_transition = self.last_aborted;
         st.master_level = self.master_level;
         st.cue_mix = self.cue_mix;
         st.limiter = self.limiter;
@@ -2357,6 +2391,81 @@ mod tests {
         assert_eq!((e.decks[0].stem_target, e.decks[1].stem_target), ([1.0, 1.0], [1.0, 1.0]), "VOCALS / MUSIC settings restored");
     }
 
+    fn armed_engine() -> (Engine, crossbeam_channel::Sender<Cmd>) {
+        let (tx, rx) = bounded(64);
+        let (gtx, _grx) = bounded(64);
+        let e = Engine::new(48000.0, rx, gtx, Arc::new(Mutex::new(EngineStatus::default())));
+        let fa = fake_analysis(174.0, 0.21, 40);
+        let ta = fake_analysis(172.0, 0.5, 64);
+        tx.send(Cmd::Load { deck: 0, buf: buf(1, &fa, 44100), pos_sec: fa.first_beat + 10.0 * 240.0 / 174.0 }).unwrap();
+        tx.send(Cmd::Load { deck: 1, buf: buf(2, &ta, 44100), pos_sec: 0.0 }).unwrap();
+        tx.send(Cmd::Play(0)).unwrap();
+        let plan = TransitionPlan {
+            from_track_id: 1,
+            to_track_id: 2,
+            style: Style::BassSwap,
+            length_bars: Some(8.0),
+            mix_out_bar: Some(12.0),
+            mix_in_bar: Some(0.0),
+            bass_swap_bar: None,
+            automation: vec![],
+            notes: String::new(),
+            source: "ai".into(), fx: None, vocal_carry: None, key_shift: None,
+        };
+        let r = automix::resolve(&plan, &fa, &ta, 174.0);
+        tx.send(Cmd::Arm(Box::new(automix::compile(7, &plan, &r, &ta, 0, 1)))).unwrap();
+        (e, tx)
+    }
+
+    #[test]
+    fn an_armed_mix_never_fires_into_a_deck_the_dj_started() {
+        let (mut e, tx) = armed_engine();
+        let mut data = vec![0f32; 512 * 2];
+        for _ in 0..20 {
+            e.process(&mut data, 2);
+        }
+        // the DJ starts deck 2 themselves, well before the planned mix point
+        tx.send(Cmd::Play(1)).unwrap();
+        e.process(&mut data, 2);
+        let pos = e.decks[1].pos;
+        for _ in 0..1500 {
+            e.process(&mut data, 2);
+        }
+        assert!(e.decks[0].beat() > 52.0, "played past the planned mix point (beat {})", e.decks[0].beat());
+        assert!(matches!(e.trans, Some((_, TState::Armed))), "the mix fired into the DJ's deck");
+        assert!(e.decks[1].pos > pos, "the DJ's deck kept playing from where they started it");
+        assert_eq!(e.master, 0);
+    }
+
+    #[test]
+    fn stopping_the_incoming_track_calls_the_mix_off_and_keeps_the_music_going() {
+        let (mut e, tx) = armed_engine();
+        let mut data = vec![0f32; 512 * 2];
+        let mut i = 0;
+        while !e.running() && i < 4000 {
+            e.process(&mut data, 2);
+            i += 1;
+        }
+        assert!(e.running(), "the mix never started");
+        for _ in 0..200 {
+            e.process(&mut data, 2);
+        }
+        // a few bars in, the DJ stops the incoming deck and grabs the outgoing EQ
+        tx.send(Cmd::SetParam { deck: 0, param: Param::EqHigh, value: 0.3 }).unwrap();
+        tx.send(Cmd::Pause(1)).unwrap();
+        for _ in 0..50 {
+            e.process(&mut data, 2);
+        }
+        assert!(e.trans.is_none(), "the mix should be off");
+        assert_eq!(e.last_aborted, 7);
+        assert_eq!(e.last_done, 0, "a called-off mix isn't a finished one");
+        assert!(e.decks[0].playing, "the outgoing track must keep playing");
+        assert_eq!(e.master, 0);
+        assert!((e.decks[0].params[Param::Volume as usize] - 1.0).abs() < 1e-6, "outgoing volume back to full");
+        assert!((e.decks[0].params[Param::EqLow as usize] - Param::EqLow.default_value()).abs() < 1e-6, "outgoing bass back");
+        assert!((e.decks[0].params[Param::EqHigh as usize] - 0.3).abs() < 1e-6, "the DJ's own EQ move is kept");
+    }
+
     #[test]
     fn transition_fires_on_beat_and_hands_over() {
         let out_sr = 48000.0;
@@ -2529,6 +2638,7 @@ mod tests {
         c.trigger_beat = ((e.decks[0].beat() + 0.25) / 4.0).ceil() * 4.0;
         c.keep_in = true;
         c.lanes.retain(|l| !(l.deck == 1 && l.param == Param::Volume));
+        c.stem_lanes.retain(|l| l.0 != 1);
         tx.send(Cmd::Arm(Box::new(c))).unwrap();
         let (mut fired, mut prev) = (false, e.decks[1].pos);
         for _ in 0..1200 {

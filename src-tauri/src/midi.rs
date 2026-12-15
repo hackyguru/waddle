@@ -428,6 +428,17 @@ fn dispatch(core: &Arc<Core>, st: &mut State, bnd: &Binding, value: u8, v14: u16
     let rel_twos = if value < 64 { value as i32 } else { value as i32 - 128 }; // browse encoders
     let sens = core.settings.lock().controller.jog_sensitivity.clamp(0.1, 5.0);
     let param = |p: Param, v: f32| core.engine.send(Cmd::SetParam { deck: d, param: p, value: v });
+    // the DJ's hands are on the controller: the AI works around them (see copilot.rs)
+    let what = format!("{:?}", bnd.action).to_lowercase();
+    match bnd.action {
+        Action::BrowseTurn | Action::BrowsePress | Action::HeadphoneMix | Action::Pfl => {}
+        Action::Crossfader => core.human(None, "crossfader"),
+        Action::HotCue | Action::CueStart | Action::JogSearch | Action::BeatJumpPad if pressed || bnd.action == Action::JogSearch => {
+            core.human_seek(d, &what)
+        }
+        _ if bnd.action.is_global() => core.human(None, &what),
+        _ => core.human(Some(d), &what),
+    }
     match bnd.action {
         Action::Play if pressed => core.deck_play_toggle(d),
         Action::Cue => core.deck_cue(d, pressed),

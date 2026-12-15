@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fmtTime, getAnalysis, getWaveform, sectionLabels, SECTION_COLORS, toast, useStore } from "../lib/api";
 import { useCanvasLoop } from "./Waveforms";
+import { Icon } from "./ui";
 
 type Sel = { start: number; end: number; label: string | null } | null;
 
@@ -153,7 +154,7 @@ export function SegmentPicker() {
     <div className="modal-bg" onClick={close}>
       <div className="modal seg-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">
-          ✂ {track?.title}
+          <Icon name="scissors" size={14} /> {track?.title}
           <span className="dim small"> {track?.artist}</span>
         </div>
         <canvas

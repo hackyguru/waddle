@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { api, getAnalysis, rememberAnalysis, toast, useStore, type GridOp } from "../lib/api";
-import { Popover } from "./ui";
+import { Icon, Popover } from "./ui";
 
 /** Beat-grid editor for the song on a deck: tempo, downbeat, nudge, tap. */
 export function GridPanel({ deck, x, y, onClose }: { deck: number; x: number; y: number; onClose: () => void }) {
@@ -81,16 +81,16 @@ export function GridPanel({ deck, x, y, onClose }: { deck: number; x: number; y:
         <div className="grid-row">
           <span className="gl">Move</span>
           <button className="pbtn sm" onClick={() => run("shift", -10)} title="Grid 10 ms earlier">
-            ◀◀
+            <Icon name="chevronsLeft" size={13} />
           </button>
           <button className="pbtn sm" onClick={() => run("shift", -1)} title="Grid 1 ms earlier">
-            ◀
+            <Icon name="chevronLeft" size={13} />
           </button>
           <button className="pbtn sm" onClick={() => run("shift", 1)} title="Grid 1 ms later">
-            ▶
+            <Icon name="chevronRight" size={13} />
           </button>
           <button className="pbtn sm" onClick={() => run("shift", 10)} title="Grid 10 ms later">
-            ▶▶
+            <Icon name="chevronsRight" size={13} />
           </button>
         </div>
         <div className="grid-row">

@@ -2802,10 +2802,9 @@ button.ok {
   background: var(--text);
   box-shadow: 0 0 0 1px #000;
 }
-.tempo.kl::after {
-  content: "🔒";
-  font-size: 9px;
+.tempo .kl-ic {
   margin-left: 3px;
+  vertical-align: -1px;
 }
 
 /* v0.17 — beat FX unit, mix recording */
@@ -3356,16 +3355,16 @@ button.ok {
   flex: none;
   height: 38px;
 }
-.app > * {
+.main > * {
   flex: none;
 }
-.app > .decks {
+.main > .decks {
   flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
-.app > .lower {
+.main > .lower {
   flex: 1 1 220px;
   min-height: 220px;
 }
@@ -3446,7 +3445,7 @@ button.ok {
   .deck-wave .overview-wave {
     height: 40px;
   }
-  .app > .lower {
+  .main > .lower {
     flex-basis: 190px;
     min-height: 190px;
   }
@@ -3528,7 +3527,7 @@ button.ok {
     display: none;
   }
 }
-.app > .lower {
+.main > .lower {
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
 }
@@ -3718,10 +3717,14 @@ button.ok {
   margin: 2px 0;
 }
 .ev.now .ev-text::before {
-  content: "▶";
-  color: var(--ok);
-  font-size: 9px;
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
   margin-right: 7px;
+  vertical-align: 1px;
 }
 .ev.error {
   border-left-color: var(--warn);
@@ -4812,7 +4815,7 @@ input[type="range"] {
   width: 72px;
   margin-left: -36px;
 }
-.app > .decks.fill {
+.main > .decks.fill {
   flex: 1 1 0;
 }
 
@@ -4980,9 +4983,9 @@ input[type="range"] {
   font-weight: 500;
 }
 .ev.now .ev-text::before {
-  content: "●";
-  font-size: 7px;
-  vertical-align: 2px;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
 }
 .ev-time {
   font-size: 10px;
@@ -5045,4 +5048,520 @@ input[type="range"] {
   .scroll-wave {
     height: 66px;
   }
+}
+
+/* ---- workspace: the main column, and the AI DJ docked full height beside it */
+.app > .workspace {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: var(--gap);
+}
+.main {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.workspace > .ai-panel {
+  flex: 0 0 clamp(340px, 24vw, 440px);
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.lower.docked {
+  grid-template-columns: clamp(150px, 12vw, 200px) minmax(0, 1fr);
+}
+
+/* quick replies above the composer */
+.quick {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  margin-bottom: 8px;
+  scrollbar-width: none;
+}
+.quick::-webkit-scrollbar {
+  display: none;
+}
+.quick-chip {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--dim2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.quick-chip:hover {
+  background: var(--raised);
+  color: var(--text);
+  border-color: transparent;
+}
+
+/* with the AI DJ docked, a slimmer mixer gives the decks their width back */
+.app:has(.workspace > .ai-panel) .decks {
+  grid-template-columns: minmax(0, 1fr) clamp(196px, 14vw, 240px) minmax(0, 1fr);
+}
+
+/* narrow decks (AI DJ docked, smaller windows): compact transport, icon-only tools,
+   so the controls stay on one line instead of wrapping */
+@container deck (max-width: 540px) {
+  .deck-controls {
+    column-gap: 8px;
+  }
+  .btn.play,
+  .btn.cue {
+    width: 40px;
+    height: 40px;
+  }
+  .btn.sync {
+    height: 30px;
+    padding: 0 10px;
+  }
+  .tool,
+  .stog {
+    height: 30px;
+    padding: 0 8px;
+  }
+  .stog .lbl,
+  .tool .lbl {
+    display: none;
+  }
+  .ctl-group.tools,
+  .stem-toggles {
+    gap: 3px;
+  }
+}
+
+/* chat reads from the bottom up, like any messenger */
+.feed > :first-child {
+  margin-top: auto;
+}
+.quick {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+/* in the short bottom-row panel the chips stay on one scrollable line */
+.lower .quick {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-bottom: 6px;
+}
+
+/* ---- Preferences › About */
+.about {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 0 12px;
+  gap: 4px;
+}
+.about-logo {
+  width: 72px;
+  height: 72px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 40px rgba(139, 124, 255, 0.18);
+  margin-bottom: 14px;
+}
+.about-name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.about-version {
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.about-tag {
+  color: var(--dim2);
+  margin-top: 10px;
+}
+.about-meta {
+  margin-top: 26px;
+  width: min(360px, 100%);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+}
+.about-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.about-meta > div + div {
+  border-top: 1px solid var(--line);
+}
+.about-meta span {
+  color: var(--dim);
+}
+.about-meta b {
+  font-weight: 600;
+}
+.about-meta .select {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ---- record menu (audio / video) */
+.rec-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.rec-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 150px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--raised);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.rec-menu button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.rec-menu button:hover {
+  background: var(--hover);
+}
+.rec-menu b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.rec-menu span {
+  font-size: 11px;
+  color: var(--dim);
+}
+.rec-btn .rec-kind {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.rec-btn.rendering {
+  color: var(--text);
+  border-color: var(--line2);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent) var(--p), var(--raised) var(--p));
+}
+.rec-btn.rendering .dot {
+  background: var(--accent-hi);
+  opacity: 1;
+  animation: rec-blink 1s steps(2) infinite;
+}
+
+/* copilot: the DJ is mixing by hand */
+.dot.following {
+  background: var(--amber);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--amber) 60%, transparent);
+}
+.next-card.following {
+  border-color: color-mix(in srgb, var(--amber) 35%, transparent);
+}
+.next-card.following .next-src {
+  color: var(--amber);
+}
+
+/* ---- quick transition */
+.mix-status:has(.quick-mix) {
+  height: auto;
+}
+.quick-mix {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  background: var(--well);
+  color: var(--text, #ddd);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.quick-mix:hover:not(:disabled) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--b) 22%, transparent));
+  border-color: color-mix(in srgb, var(--accent, var(--b)) 50%, transparent);
+}
+.quick-mix.to-1 .qm-arrow {
+  color: var(--b);
+}
+.quick-mix.to-0 .qm-arrow {
+  color: var(--a);
+}
+.quick-mix:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mix-sooner {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text);
+  cursor: pointer;
+}
+.mix-sooner:hover {
+  border-color: var(--amber);
+}
+.quick-mix-wrap {
+  flex: 1;
+  display: flex;
+  gap: 3px;
+}
+.quick-kind {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.quick-kind:hover,
+.quick-kind.on {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--b) 50%, transparent);
+}
+
+/* ---- icons (Lucide) */
+.icon {
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+.stem-menu button > .icon,
+.rec-menu button > .icon {
+  margin-right: 7px;
+  opacity: 0.85;
+}
+.ev-icon {
+  background: transparent;
+  width: auto;
+  height: auto;
+}
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  margin-right: 6px;
+  vertical-align: 0;
+}
+.status-dot.on {
+  background: currentColor;
+}
+.drag-ghost .icon,
+.ai-carry .icon,
+.say-mark .icon {
+  vertical-align: -2px;
+}
+.th .sort-ic {
+  margin-left: 3px;
+}
+.stars span .icon {
+  vertical-align: -1px;
+}
+.top-sampler,
+.add-folder,
+.top-waves,
+.out {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---- short windows: the decks scroll on their own; the mixer always fits, so the
+   crossfader and transitions never end up below the fold */
+.main > .decks {
+  overflow: hidden;
+  grid-template-rows: minmax(0, 1fr);
+}
+.decks > .deck {
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+}
+.decks > .mixer {
+  min-height: 0;
+  overflow: hidden;
+}
+.mixer > .channels {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.mixer > :not(.channels) {
+  flex: none;
+}
+.channel {
+  overflow: hidden;
+}
+.fader-row {
+  min-height: 36px;
+}
+
+
+/* ---- small fixes: no wrapping readouts, playlists scroll in what's left of the sidebar */
+.bar-pos { white-space: nowrap; }
+.sidebar > :not(.side-pls) { flex: none; }
+.sidebar > .side-pls { flex: 0 1 auto; min-height: 28px; max-height: none; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.lower > .sidebar { overflow-y: auto; scrollbar-width: none; }
+/* chips that run off the edge fade out instead of being cut */
+.lower .quick { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+.side-item.pl { gap: 8px; }
+.side-item.pl .pl-name { align-items: center; }
+.side-item.pl .pl-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.side-add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 2px 6px; }
+.side-add > .add-folder { margin: 0; padding: 0 6px; display: inline-flex; justify-content: center; gap: 5px; }
+.sidebar > .side-pls { min-height: 0; }
+.sidebar > .side-sep { margin-top: auto; }
+.bar-pos { margin-right: 10px; }
+@media (max-height: 900px) {
+  .sidebar .side-item { padding-top: 5px; padding-bottom: 5px; }
+  .sidebar .side-head { margin-top: 4px; }
+}
+
+/* ---- stacking: panels < dialogs < menus < toasts < drag ghost < AI cursor */
+.modal-bg { z-index: 75; }
+.stem-menu, .rec-menu { z-index: 80; }
+.toast { z-index: 90; }
+.drag-ghost { z-index: 95; }
+.ai-cursor { z-index: 100; }
+/* library rows are positioned every 26px (ROW_H); a taller cell spills onto the next row's hit area */
+.tr .td { line-height: 26px; }
+
+/* =====================================================================
+   v3 — calmer, more modern surfaces
+   ===================================================================== */
+
+/* ---- mixer: 2×2 knobs, a quiet row of toggles, then a fader that takes all the height left */
+.channel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+.ch-label { margin: 0; }
+.ch-knobs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 6px;
+  justify-items: center;
+}
+.ch-knobs .knob svg { width: 38px; height: 38px; }
+.ch-knobs .knob-label { font-size: 9.5px; margin-top: -2px; }
+.ch-row { display: flex; align-items: center; gap: 6px; }
+.ch-row .echo-led { margin: 0; height: 24px; display: inline-flex; align-items: center; padding: 0 9px; }
+.ch-row .pfl { width: 30px; height: 24px; display: inline-grid; place-items: center; padding: 0; }
+.channel > .fader-row {
+  flex: 1 1 auto;
+  min-height: 48px;
+  max-height: 260px;
+  margin: 0;
+  gap: 8px;
+}
+.meter { width: 4px; gap: 2px; }
+.meter .seg { border-radius: 1px; }
+.vfader { width: 28px; }
+.vfader-track { left: 12px; width: 4px; background: rgba(255, 255, 255, 0.06); box-shadow: none; }
+.vfader-cap {
+  left: 2px;
+  width: 24px;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(#f4f4f5, #c9c9cf);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 3px 10px rgba(0, 0, 0, 0.55);
+}
+.vfader-cap::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: 5.5px;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.xfader-track { background: rgba(255, 255, 255, 0.06); box-shadow: none; }
+
+/* ---- panels: one soft surface, a hairline of light on top instead of hard borders */
+.deck,
+.mixer,
+.waves,
+.lower > *,
+.workspace > .ai-panel {
+  border: 0 !important;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0) 120px), var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 0 1px rgba(255, 255, 255, 0.035);
+}
+
+/* ---- deck: fewer outlines, the pause button already says it's playing */
+.badge.state.playing { display: none; }
+.perf-group { box-shadow: none; background: rgba(255, 255, 255, 0.035); border-radius: 9px; }
+.perf-group .pbtn, .perf-group .pbtn:last-child { border-radius: 7px; }
+.pbtn:not(.perf-group .pbtn), .tool, .stog { background: rgba(255, 255, 255, 0.05); }
+.pbtn:hover:not(:disabled), .tool:hover:not(:disabled) { background: rgba(255, 255, 255, 0.09); }
+.pad { border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
+.pad.set { box-shadow: inset 0 -2px 0 var(--pc); }
+.deck-queue { background: rgba(255, 255, 255, 0.03); border-radius: 10px; }
+.time { letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* ---- library: airy header, rounded hover rows */
+.th { font-size: 10.5px; color: var(--dim); font-weight: 500; }
+.tr { border-radius: 8px; }
+.tr:not(.thead):hover { background: rgba(255, 255, 255, 0.035); }
+.tr.sel { background: var(--sel); }
+
+/* ---- small controls: consistent focus ring */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
 }

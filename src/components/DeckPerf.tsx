@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { api, toast, useStore, type FxKind, type PerfAction } from "../lib/api";
+import { Icon } from "./ui";
 
 /** The tempo slider's range (±%), shared by both decks; 100 = wide. */
 const useRange = create<{ pct: number }>(() => ({ pct: 10 }));
+/** Preferences changed the tempo fader's range: the faders follow without a restart. */
+export const setTempoRange = (pct: number) => useRange.setState({ pct: pct || 10 });
 let rangeLoaded = false;
 
 const BEATS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16, 32];
@@ -76,7 +79,7 @@ export function PerfRow({ deck }: { deck: number }) {
       </div>
       <div className="perf-group">
         <button className="pbtn sm" disabled={!has} onClick={() => perf(deck, loopOn ? "loop_move" : "beat_jump", -jump)} data-ai={`jump-back:${deck}`} title={loopOn ? `Move the loop ${jump} beats back` : `Beat jump ${jump} beats back`}>
-          ◀
+          <Icon name="chevronLeft" size={13} />
         </button>
         <button
           className="pbtn jump"
@@ -91,7 +94,7 @@ export function PerfRow({ deck }: { deck: number }) {
           {jump}
         </button>
         <button className="pbtn sm" disabled={!has} onClick={() => perf(deck, loopOn ? "loop_move" : "beat_jump", jump)} data-ai={`jump-fwd:${deck}`} title={loopOn ? `Move the loop ${jump} beats ahead` : `Beat jump ${jump} beats ahead`}>
-          ▶
+          <Icon name="chevronRight" size={13} />
         </button>
       </div>
       <div className="perf-group">
@@ -247,13 +250,13 @@ export function FxUnit({ deck }: { deck: number }) {
       </select>
       <div className="perf-group">
         <button className="pbtn sm" onClick={() => stepBeats(-1)} title="Fewer beats">
-          ◀
+          <Icon name="chevronLeft" size={13} />
         </button>
         <span className="fx-beats" title="Length in beats">
           {fmtBeats(fx.beats)}
         </span>
         <button className="pbtn sm" onClick={() => stepBeats(1)} title="More beats">
-          ▶
+          <Icon name="chevronRight" size={13} />
         </button>
       </div>
       <input

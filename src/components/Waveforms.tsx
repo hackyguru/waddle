@@ -4,7 +4,7 @@ import { lyricsNow, songOf } from "../lib/lyrics";
 import { fmtBeats } from "./DeckPerf";
 import type { DeckStatus } from "../lib/api";
 import { useCues } from "../lib/api";
-import { Popover } from "./ui";
+import { Icon, Popover } from "./ui";
 import { THEME } from "../lib/theme";
 
 const HOT_COLORS = ["#3ddc84", "#2f8cff", THEME.amber, "#ff5a8a", "#b78cff", "#3dd6dc", "#ffe14d", "#ff6a3d"];
@@ -643,7 +643,8 @@ export function OverviewWave({ deck }: { deck: number }) {
               setMemMenu(null);
             }}
           >
-            ▶ Jump here
+            <Icon name="play" />
+            Jump here
           </button>
           <button
             onClick={() => {
@@ -652,16 +653,17 @@ export function OverviewWave({ deck }: { deck: number }) {
               setMemMenu(null);
             }}
           >
-            ✕ Delete
+            <Icon name="trash" />
+            Delete
           </button>
         </Popover>
       )}
       <div className="wave-zoom" onPointerDown={(e) => e.stopPropagation()}>
         <button onClick={() => zoomBy(1 / 2)} disabled={zoomLbl <= 1} title="Zoom out">
-          −
+          <Icon name="minus" size={12} />
         </button>
         <button onClick={() => zoomBy(2)} title="Zoom in (or scroll / pinch on the waveform)">
-          +
+          <Icon name="plus" size={12} />
         </button>
         <button
           onClick={() => {

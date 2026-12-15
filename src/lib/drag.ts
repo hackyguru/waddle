@@ -64,27 +64,29 @@ export function beginDrag(e: React.PointerEvent, payload: DragPayload) {
 
 /** Add a track to a deck: during an AI set the idle deck means "play next", otherwise its queue
  *  (`now`: put it on the deck right away — blends in on the beat if the deck is playing). */
-export async function sendToDeck(deck: number, trackId: number, at: number | null = null, now = false) {
+export async function sendToDeck(deck: number, trackId: number, at: number | null = null, now = false): Promise<boolean> {
   const ui = useStore.getState().ui;
   try {
     if (now && !ui?.autopilot) {
       const msg = await api.deckQueueAdd(deck, trackId, { now: true });
       toast(msg, undefined, 5000);
-      return;
+      return true;
     }
     if (ui?.autopilot) {
       const msg = await api.loadDeck(deck, trackId);
-      toast(msg ? `⏭ ${msg}` : `Loaded on deck ${deck + 1}`, undefined, 6000);
-      return;
+      toast(msg || `Loaded on deck ${deck + 1}`, undefined, 6000);
+      return true;
     }
     await api.deckQueueAdd(deck, trackId, { at });
     const d = ui?.engine.decks[deck];
     const other = ui?.engine.decks[1 - deck];
     const name = useStore.getState().byId.get(trackId)?.title ?? "Track";
-    if (!d?.track_id) toast(`${name} is on deck ${deck + 1} — press ▶${other?.playing ? " and it comes in on the next bar, in sync" : ""}`, undefined, 5000);
+    if (!d?.track_id) toast(`${name} is on deck ${deck + 1} — press Play${other?.playing ? " and it comes in on the next bar, in sync" : ""}`, undefined, 5000);
     else toast(`${name} queued on deck ${deck + 1} — it blends in when the current track ends`, undefined, 5000);
+    return true;
   } catch (e) {
     toast(String(e));
+    return false;
   }
 }
 
@@ -161,7 +163,11 @@ async function drop(target: string, p: DragPayload) {
   // moving a queued item
   if (p.deck === deck) {
     const q = useStore.getState().ui?.deck_queues[deck] ?? [];
-    await api.deckQueueMove(deck, p.uid, at ?? q.length);
+    // the engine takes the item out before inserting, so dropping it further down lands one earlier
+    const from = q.findIndex((x) => x.uid === p.uid);
+    let to = at ?? q.length;
+    if (at != null && from >= 0 && from < at) to -= 1;
+    await api.deckQueueMove(deck, p.uid, to).catch((e) => toast(String(e)));
     return;
   }
   const item = useStore.getState().ui?.deck_queues[p.deck].find((x) => x.uid === p.uid);

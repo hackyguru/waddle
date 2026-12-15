@@ -32,7 +32,7 @@ function Stars({ t }: { t: Track }) {
             api.setRating(t.id, v).catch((er) => toast(String(er)));
           }}
         >
-          ★
+          <Icon name="star" size={11} filled={n <= r} />
         </span>
       ))}
     </div>
@@ -54,8 +54,10 @@ function PlaylistItem({ id, name, n, smart, on, onMenu }: { id: number; name: st
       title={smart ? "Intelligent playlist — its rules pick the tracks (right-click to edit)" : "Drag songs here · right-click to rename or delete"}
     >
       <span className="pl-name">
-        <span className="pl-ic">{smart ? "✦" : "♫"}</span>
-        {name}
+        <span className="pl-ic">
+          <Icon name={smart ? "sparkles" : "playlist"} size={12} />
+        </span>
+        <span className="pl-text">{name}</span>
       </span>
       <span className="count">{n}</span>
     </div>
@@ -112,10 +114,10 @@ export function Sidebar() {
       <div className="side-head">
         <span>Playlists</span>
         <button title="New playlist" onClick={newPlaylist}>
-          ＋
+          <Icon name="plus" size={13} />
         </button>
         <button title="New intelligent playlist — rules pick the tracks (BPM, key, genre, energy, rating…)" onClick={(e) => setSmartEdit({ id: null, x: e.clientX, y: e.clientY })}>
-          ✦
+          <Icon name="sparkles" size={13} />
         </button>
       </div>
       <div className="side-pls">
@@ -158,7 +160,8 @@ export function Sidebar() {
                     setRenaming(p.id);
                   }}
                 >
-                  ✎ Rename
+                  <Icon name="pencil" />
+                  Rename
                 </button>
                 {p.smart && (
                   <button
@@ -167,7 +170,8 @@ export function Sidebar() {
                       setSmartEdit({ id: p.id, x: plMenu.x, y: plMenu.y });
                     }}
                   >
-                    ✦ Edit rules
+                    <Icon name="sparkles" />
+                    Edit rules
                   </button>
                 )}
                 <button
@@ -178,7 +182,8 @@ export function Sidebar() {
                     api.playlistDelete(p.id).then(() => toast(`Deleted “${p.name}” (the songs stay in your collection)`));
                   }}
                 >
-                  🗑 Delete playlist
+                  <Icon name="trash" />
+                  Delete playlist
                 </button>
               </>
             );
@@ -187,12 +192,16 @@ export function Sidebar() {
       )}
       {smartEdit && <SmartEditor id={smartEdit.id} x={smartEdit.x} y={smartEdit.y} onClose={() => setSmartEdit(null)} />}
       <div className="side-sep" />
-      <button className="btn add-folder" onClick={importFiles}>
-        + Import files
-      </button>
-      <button className="btn add-folder" onClick={addFolder}>
-        + Add folder
-      </button>
+      <div className="side-add">
+        <button className="btn add-folder" title="Import audio files" onClick={importFiles}>
+          <Icon name="fileAdd" size={13} />
+          Files
+        </button>
+        <button className="btn add-folder" title="Add a folder of music" onClick={addFolder}>
+          <Icon name="folderAdd" size={13} />
+          Folder
+        </button>
+      </div>
       {ui && ui.library_pending > 0 && (
         <div className="analyzing">
           <div className="spinner" /> Analyzing {ui.library_pending} track{ui.library_pending === 1 ? "" : "s"}
@@ -226,6 +235,14 @@ export function Browser() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(400);
+  // re-measure when the window or the library pane resizes, or the list leaves a blank gap
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [selected, setSelected] = useState<number | null>(null);
   const [match, setMatch] = useState<{ bpm: boolean; key: boolean }>({ bpm: false, key: false });
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -245,33 +262,37 @@ export function Browser() {
   const ref = useMemo(() => (refId != null ? { id: refId, bpm: refBpm } : null), [refId, refBpm]);
   const refKey = ref ? byId.get(ref.id)?.camelot : null;
 
-  const rows: Track[] = useMemo(() => {
-    let list: Track[];
-    if (view === "queue") list = (queue ?? []).map((id) => byId.get(id)).filter(Boolean) as Track[];
-    else if (view === "history") list = (history ?? []).map((id) => byId.get(id)).filter(Boolean) as Track[];
-    else if (pl) list = pl.tracks.map((id) => byId.get(id)).filter(Boolean) as Track[];
-    else list = tracks;
+  // each row remembers its position in the real queue / playlist, so remove and reorder
+  // hit the right song even while a search or BPM/KEY filter is narrowing the view
+  const { rows, srcIdx } = useMemo(() => {
+    type Row = [Track, number];
+    const from = (ids: number[]) => ids.map((id, i) => [byId.get(id), i]).filter((r) => r[0]) as Row[];
+    let list: Row[];
+    if (view === "queue") list = from(queue ?? []);
+    else if (view === "history") list = from(history ?? []);
+    else if (pl) list = from(pl.tracks);
+    else list = tracks.map((t, i) => [t, i] as Row);
     // one row per song: vocals-only / instrumental is a switch on the deck, not another track
     // (the AI's DnB-flip stems still play from its queues, they just don't clutter the crate)
-    if (view === "collection") list = list.filter((t) => !stemPart(t));
+    if (view === "collection") list = list.filter(([t]) => !stemPart(t));
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
-      list = list.filter((t) => {
+      list = list.filter(([t]) => {
         const hay = `${t.title} ${t.artist} ${t.album} ${t.genre} ${t.camelot ?? ""} ${t.path}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       });
     }
-    if (match.bpm && ref) list = list.filter((t) => t.id !== ref.id && bpmClose(t.bpm, ref.bpm));
-    if (match.key && refKey) list = list.filter((t) => t.id !== ref?.id && camelotCompatible(refKey, t.camelot));
+    if (match.bpm && ref) list = list.filter(([t]) => t.id !== ref.id && bpmClose(t.bpm, ref.bpm));
+    if (match.key && refKey) list = list.filter(([t]) => t.id !== ref?.id && camelotCompatible(refKey, t.camelot));
     if (sort && (view === "collection" || (pl && !manualPl) || match.bpm || match.key)) {
       const k = sort.key;
-      list = [...list].sort((a, b) => {
+      list = [...list].sort(([a], [b]) => {
         const va = k === "camelot" ? camelotSort(a.camelot) : (a[k] ?? "");
         const vb = k === "camelot" ? camelotSort(b.camelot) : (b[k] ?? "");
         return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
       });
     }
-    return list;
+    return { rows: list.map((r) => r[0]), srcIdx: list.map((r) => r[1]) };
   }, [tracks, byId, view, search, sort, queue, history, pl, manualPl, match, ref, refKey]);
 
   // hardware browse encoder + LOAD buttons
@@ -296,7 +317,7 @@ export function Browser() {
       }),
       listen<number>("midi://load", (e) => {
         const t = rowsRef.current.find((x) => x.id === selRef.current);
-        if (t) load(e.payload, t);
+        if (t) load(e.payload, t).catch(() => {});
         else toast("Select a track with the browse knob first");
       }),
       listen("midi://browse_press", () => {
@@ -317,7 +338,7 @@ export function Browser() {
       onClick={() => setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }))}
     >
       {label}
-      {sort?.key === key && (sort.dir === 1 ? " ▲" : " ▼")}
+      {sort?.key === key && <Icon name={sort.dir === 1 ? "up" : "down"} size={11} className="sort-ic" />}
     </div>
   );
 
@@ -327,7 +348,8 @@ export function Browser() {
       toast("Still analyzing that song");
       throw new Error("not ready");
     }
-    await sendToDeck(deck, t.id, null, now);
+    // the button only flashes ✓ when the song actually landed
+    if (!(await sendToDeck(deck, t.id, null, now))) throw new Error("load failed");
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
 
@@ -364,7 +386,12 @@ export function Browser() {
           KEY ≈ {refKey ?? "–"}
         </button>
         <div className="browser-count">
-          {pl && <b className="pl-title">{pl.smart ? "✦ " : ""}{pl.name} · </b>}
+          {pl && (
+            <b className="pl-title">
+              {pl.smart && <Icon name="sparkles" size={12} />}
+              {pl.name} ·{" "}
+            </b>
+          )}
           {rows.length} tracks
         </div>
       </div>
@@ -383,10 +410,7 @@ export function Browser() {
         </div>
         <div
           className="tbody"
-          ref={(el) => {
-            bodyRef.current = el;
-            if (el && el.clientHeight !== height) setHeight(el.clientHeight);
-          }}
+          ref={bodyRef}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
           {rows.length === 0 && (
@@ -410,19 +434,20 @@ export function Browser() {
           <div style={{ height: rows.length * ROW_H, position: "relative" }}>
             {rows.slice(start, end).map((t, i) => {
               const idx = start + i;
+              const src = srcIdx[idx];
               const playing = t.id === playA || t.id === playB;
               return (
                 <div
                   key={`${t.id}-${idx}`}
-                  className={`tr ${selected === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${manualPl && dragOver === `pl:${plId}:${idx}` ? "drop-target" : ""}`}
+                  className={`tr ${selected === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${manualPl && dragOver === `pl:${plId}:${src}` ? "drop-target" : ""}`}
                   style={{ position: "absolute", top: idx * ROW_H, left: 0, right: 0, height: ROW_H }}
                   onClick={() => setSelected(t.id)}
-                  onDoubleClick={() => load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, t)}
+                  onDoubleClick={() => load(useStore.getState().ui?.engine.decks[0].playing ? 1 : 0, t).catch(() => {})}
                   data-track-row={t.id}
-                  data-drop={manualPl ? `pl:${plId}:${idx}` : undefined}
-                  onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx } : undefined })}
+                  data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
+                  onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx: src } : undefined })}
                 >
-                  <div className="td idx">{playing ? "▶" : idx + 1}</div>
+                  <div className="td idx">{playing ? <Icon name="play" size={10} /> : idx + 1}</div>
                   <div className="td grow title-cell">
                     <span className="t-title">{t.title}</span>
                     {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
@@ -479,7 +504,7 @@ export function Browser() {
                       onClick={(e) => {
                         e.stopPropagation();
                         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                        setMenu({ t, idx, x: r.right, y: r.bottom });
+                        setMenu({ t, idx: src, x: r.right, y: r.bottom });
                       }}
                     >
                       <Icon name="more" size={13} />
@@ -506,17 +531,19 @@ export function Browser() {
               <>
                 <button
                   onClick={run(() =>
-                    api.playNext(t.id, false).then((m) => toast(`⏭ ${m}`, undefined, 6000)).catch((err) => toast(String(err))),
+                    api.playNext(t.id, false).then((m) => toast(m, undefined, 6000)).catch((err) => toast(String(err))),
                   )}
                 >
-                  ⏭ Play next in the AI set
+                  <Icon name="next" />
+                  Play next in the AI set
                 </button>
                 <button
                   onClick={run(() =>
-                    api.playNext(t.id, true).then((m) => toast(`⚡ ${m}`, undefined, 6000)).catch((err) => toast(String(err))),
+                    api.playNext(t.id, true).then((m) => toast(m, undefined, 6000)).catch((err) => toast(String(err))),
                   )}
                 >
-                  ⚡ Mix into the AI set now
+                  <Icon name="zap" />
+                  Mix into the AI set now
                 </button>
                 <div className="sm-sep" />
                 {manualPl && (
@@ -526,7 +553,8 @@ export function Browser() {
                       api.playlistUpdate(pl!.id, { tracks: list });
                     })}
                   >
-                    ✕ Remove from “{pl!.name}”
+                    <Icon name="x" />
+                    Remove from “{pl!.name}”
                   </button>
                 )}
                 {playlists
@@ -541,7 +569,8 @@ export function Browser() {
                           : api.playlistUpdate(p.id, { tracks: [...p.tracks, t.id] }).then(() => toast(`Added to “${p.name}”`)),
                       )}
                     >
-                      ♫ Add to “{p.name}”
+                      <Icon name="playlist" />
+                      Add to “{p.name}”
                     </button>
                   ))}
                 <button
@@ -550,21 +579,27 @@ export function Browser() {
                     toast("New playlist made — rename it in the sidebar", { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
                   })}
                 >
-                  ＋ New playlist with this song
+                  <Icon name="plus" />
+                  New playlist with this song
                 </button>
                 <div className="sm-sep" />
                 {view === "queue" ? (
-                  <button onClick={run(() => removeFromQueue(menu.idx))}>✕ Remove from the AI queue</button>
+                  <button onClick={run(() => removeFromQueue(menu.idx))}>
+                    <Icon name="x" />
+                    Remove from the AI queue
+                  </button>
                 ) : (
                   <button onClick={run(() => api.queueAdd([t.id]).then(() => toast(`Added ${t.title} to the AI queue`)).catch((err) => toast(String(err))))}>
-                    ＋ Add to the AI queue
+                    <Icon name="queueAdd" />
+                    Add to the AI queue
                   </button>
                 )}
                 {t.bpm != null && (
                   <>
                     <div className="sm-sep" />
                     <button onClick={run(() => api.setTrackBpm(t.id, t.bpm! < 110 ? t.bpm! * 2 : t.bpm! / 2))}>
-                      ½× / 2× Fix tempo<small>
+                      <Icon name="gauge" />
+                      Fix tempo (½× / 2×)<small>
                         {t.bpm.toFixed(1)} → {(t.bpm < 110 ? t.bpm * 2 : t.bpm / 2).toFixed(1)} BPM, if it was detected at half or double speed
                       </small>
                     </button>
@@ -578,7 +613,8 @@ export function Browser() {
                       api.removeTracks([t.id]).then(() => toast(`Removed ${t.title}`));
                     })}
                   >
-                    🗑 Remove from library<small>The file stays on your disk</small>
+                    <Icon name="trash" />
+                    Remove from library<small>The file stays on your disk</small>
                   </button>
                 )}
               </>

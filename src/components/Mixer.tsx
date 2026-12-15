@@ -1,6 +1,8 @@
-import { useRef } from "react";
-import { api, Param, useStore } from "../lib/api";
+import { useRef, useState } from "react";
+import { create } from "zustand";
+import { api, Param, toast, useStore } from "../lib/api";
 import { THEME } from "../lib/theme";
+import { Icon, Popover } from "./ui";
 
 function Knob({
   value,
@@ -119,18 +121,104 @@ function Channel({ deck }: { deck: number }) {
       <div className="ch-label" style={{ color }}>
         <span className="ch-num" style={{ background: color }}>{deck + 1}</span>
       </div>
-      <Knob ai={`ctl:${deck}:eq_high`} label="High" value={d.eq_high} max={2} bipolar def={1} onChange={set("eq_high")} color={color} />
-      <Knob ai={`ctl:${deck}:eq_mid`} label="Mid" value={d.eq_mid} max={2} bipolar def={1} onChange={set("eq_mid")} color={color} />
-      <Knob ai={`ctl:${deck}:eq_low`} label="Low" value={d.eq_low} max={2} bipolar def={1} onChange={set("eq_low")} color={color} />
-      <Knob ai={`ctl:${deck}:filter`} label="Filter" value={d.filter} min={-1} max={1} bipolar onChange={set("filter")} color={THEME.accent} />
-      <div className={`echo-led ${d.echo > 0.05 ? "on" : ""}`}>Echo</div>
-      <button className={`pfl ${d.cue ? "on" : ""}`} onClick={() => api.togglePfl(deck)} title="Headphone cue">
-        🎧
-      </button>
+      <div className="ch-knobs">
+        <Knob ai={`ctl:${deck}:eq_high`} label="High" value={d.eq_high} max={2} bipolar def={1} onChange={set("eq_high")} color={color} />
+        <Knob ai={`ctl:${deck}:eq_mid`} label="Mid" value={d.eq_mid} max={2} bipolar def={1} onChange={set("eq_mid")} color={color} />
+        <Knob ai={`ctl:${deck}:eq_low`} label="Low" value={d.eq_low} max={2} bipolar def={1} onChange={set("eq_low")} color={color} />
+        <Knob ai={`ctl:${deck}:filter`} label="Filter" value={d.filter} min={-1} max={1} bipolar onChange={set("filter")} color={THEME.accent} />
+      </div>
+      <div className="ch-row">
+        <div className={`echo-led ${d.echo > 0.05 ? "on" : ""}`}>Echo</div>
+        <button className={`pfl ${d.cue ? "on" : ""}`} onClick={() => api.togglePfl(deck)} title="Headphone cue">
+          <Icon name="headphones" size={13} />
+        </button>
+      </div>
       <div className="fader-row">
         <Meter level={d.level} />
         <VFader ai={`ctl:${deck}:volume`} value={d.volume} onChange={set("volume")} />
       </div>
+    </div>
+  );
+}
+
+/** The kinds of quick transition: [style, name, what it does]. */
+export const QUICK_KINDS: [string, string, string][] = [
+  ["blend", "Blend", "Long, smooth blend at the right moment"],
+  ["bass_swap", "Bass swap", "Punchy: the basses trade on the new drop"],
+  ["filter_sweep", "Filter sweep", "The old song filters away as the new one opens up"],
+  ["echo_out", "Echo out", "The old song echoes out, the new one drops in"],
+  ["brake", "Brake", "Vinyl stop, straight into the new drop"],
+  ["cut", "Cut", "Hard cut on the phrase, into the new drop"],
+];
+
+const useQuickKind = create<{ kind: string; set: (k: string) => void }>((set) => ({
+  kind: localStorage.getItem("waddle.quickKind") ?? "blend",
+  set: (kind) => {
+    localStorage.setItem("waddle.quickKind", kind);
+    set({ kind });
+  },
+}));
+
+/** One tap: hand the music to the other deck, in the chosen kind of transition. */
+export function quickTransition(kind?: string) {
+  api
+    .quickTransition(kind ?? useQuickKind.getState().kind)
+    .then((m) => toast(m, undefined, 6000))
+    .catch((e) => toast(String(e)));
+}
+
+function QuickTransition() {
+  const decks = useStore((s) => s.ui?.engine.decks);
+  const master = useStore((s) => s.ui?.engine.master ?? 0);
+  const { kind, set } = useQuickKind();
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  if (!decks) return null;
+  const playing = decks.map((d) => d.playing && !!d.track_id);
+  const from = playing[0] && playing[1] ? master : playing[0] ? 0 : playing[1] ? 1 : -1;
+  const to = from < 0 ? -1 : 1 - from;
+  const name = QUICK_KINDS.find((k) => k[0] === kind)?.[1] ?? "Blend";
+  return (
+    <div className={`quick-mix-wrap to-${to}`}>
+      <button
+        className={`quick-mix to-${to}`}
+        data-ai="quickmix"
+        disabled={from < 0}
+        onClick={() => quickTransition()}
+        title={from < 0 ? "Play a song to mix from" : `${name} into Deck ${to + 1} (T)`}
+      >
+        {to === 0 && <Icon name="left" size={13} className="qm-arrow" />}
+        <span>{name}</span>
+        {to === 1 && <Icon name="right" size={13} className="qm-arrow" />}
+      </button>
+      <button
+        className={`quick-kind ${menu ? "on" : ""}`}
+        onClick={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setMenu(menu ? null : { x: r.right, y: r.bottom });
+        }}
+        title="Kind of transition"
+      >
+        <Icon name="down" size={13} />
+      </button>
+      {menu && (
+        <Popover x={menu.x} y={menu.y} width={210} onClose={() => setMenu(null)}>
+          {QUICK_KINDS.map(([k, l, help]) => (
+            <button
+              key={k}
+              className={kind === k ? "on" : ""}
+              title={help}
+              onClick={() => {
+                set(k);
+                setMenu(null);
+                if (from >= 0) quickTransition(k);
+              }}
+            >
+              <Icon name={kind === k ? "radioOn" : "radioOff"} size={12} />
+              {l}
+            </button>
+          ))}
+        </Popover>
+      )}
     </div>
   );
 }
@@ -162,13 +250,21 @@ export function Mixer() {
       <div className="mix-status" data-ai="mixer">
         {tr ? (
           <>
-            <div className="mix-style">{tr.style.replace("_", " ")}</div>
+            <div className="mix-style">
+              {tr.style.replace("_", " ")}
+              {tr.state === "armed" && ` · bar ${Math.floor(tr.trigger_beat / 4) + 1}`}
+            </div>
+            {tr.state === "armed" && (
+              <button className="mix-sooner" onClick={() => quickTransition()} title="Mix on the next phrase instead (T)">
+                Sooner
+              </button>
+            )}
             <div className="mix-bar">
               <div style={{ width: `${tr.progress * 100}%` }} />
             </div>
           </>
         ) : (
-          <div className="mix-style dim">No mix armed</div>
+          <QuickTransition />
         )}
       </div>
       <div

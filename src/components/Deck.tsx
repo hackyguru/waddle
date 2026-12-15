@@ -105,13 +105,13 @@ function MemoryCues({ deck, trackId }: { deck: number; trackId: number | null })
   return (
     <div className="perf-group mem" title="Memory cues — marks on the waveform (right-click one there to rename or delete it)">
       <button className="pbtn sm" disabled={!n} onClick={() => go("prev")} title="Previous memory cue">
-        ◀
+        <Icon name="chevronLeft" size={13} />
       </button>
       <button className="pbtn" disabled={trackId == null} onClick={() => go("add")} data-ai={`memory:${deck}`} title="Mark a memory cue here">
         MEM{n ? ` ${n}` : ""}
       </button>
       <button className="pbtn sm" disabled={!n} onClick={() => go("next")} title="Next memory cue">
-        ▶
+        <Icon name="chevronRight" size={13} />
       </button>
     </div>
   );
@@ -175,11 +175,11 @@ function MixMenu({ deck, x, y, onClose }: { deck: number; x: number; y: number; 
   return (
     <Popover x={x} y={y} width={300} onClose={onClose}>
       <div className="sm-title">
-        Mix <b>Deck {2 - deck}</b> → <b>Deck {deck + 1}</b>
+        Mix <b>Deck {2 - deck}</b> <Icon name="right" size={11} /> <b>Deck {deck + 1}</b>
       </div>
       {MIX_STYLES.map(([k, l, help]) => (
         <button key={k} className={style === k ? "on" : ""} onClick={() => setStyle(k)} title={help}>
-          {style === k ? "● " : "○ "}
+          <Icon name={style === k ? "radioOn" : "radioOff"} size={12} />
           {l}
         </button>
       ))}
@@ -195,7 +195,8 @@ function MixMenu({ deck, x, y, onClose }: { deck: number; x: number; y: number; 
         </div>
       )}
       <button className="mix-go" onClick={go}>
-        ▶ Mix on the next bar
+        <Icon name="play" size={11} />
+        Mix on the next bar
       </button>
     </Popover>
   );
@@ -299,7 +300,9 @@ export function Deck({ deck }: { deck: number }) {
     <div className={`deck deck-${deck} ${dropOver ? "drop-over" : ""} ${dragging ? "dragging" : ""}`} data-drop={`deck:${deck}`}>
       {dragging && (
         <div className={`drop-hint ${dropOver ? "hot" : ""}`}>
-          <b>▶ Play on Deck {deck + 1} now</b>
+          <b>
+            <Icon name="play" size={12} /> Play on Deck {deck + 1} now
+          </b>
           <span>{d?.playing ? "blends in on the beat right away" : d?.track_id ? "replaces what's loaded" : "loads it, ready to play"}</span>
         </div>
       )}
@@ -337,7 +340,7 @@ export function Deck({ deck }: { deck: number }) {
                 setLoopMenu(loopMenu ? null : { x: r.right, y: r.bottom });
               }}
             >
-              {d?.repeat && "⟳ "}
+              {d?.repeat && <Icon name="loop" size={10} />}{" "}
               {now!.label ?? "PART"} {fmtBar(now!.start_bar! + 1)}–{fmtBar(now!.end_bar!)}
               <button
                 className="badge-x"
@@ -348,7 +351,7 @@ export function Deck({ deck }: { deck: number }) {
                   api.exitLoop(deck).catch((er) => toast(String(er)));
                 }}
               >
-                ✕
+                <Icon name="x" size={11} />
               </button>
             </span>
           )}
@@ -367,12 +370,13 @@ export function Deck({ deck }: { deck: number }) {
               setGrid(grid ? null : { x: r.left + r.width / 2, y: r.bottom });
             }}
           >
-            {d && d.bpm > 0 ? d.bpm.toFixed(1) : "---.-"}
+            {d?.track_id && d.bpm > 0 ? d.bpm.toFixed(1) : "---.-"}
             <span>BPM</span>
           </div>
           <div className={`tempo ${Math.abs(tempo) > 0.05 ? "on" : ""} ${d?.keylock ? "kl" : ""}`} title={d?.keylock ? "Key lock on — the key stays as the tempo changes" : undefined}>
             {tempo >= 0 ? "+" : ""}
             {tempo.toFixed(1)}%
+            {d?.keylock && <Icon name="lock" size={9} className="kl-ic" />}
           </div>
           <div
             className={`key ${d?.semis ? "shifted" : ""}`}
@@ -489,7 +493,8 @@ export function Deck({ deck }: { deck: number }) {
               api.exitLoop(deck).catch((er) => toast(String(er)));
             }}
           >
-            ✕ Leave the loop
+            <Icon name="x" />
+            Leave the loop
           </button>
         </Popover>
       )}

@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { api, useStore } from "../lib/api";
 import { searchAudius } from "../lib/audius";
+import { Icon } from "./ui";
 
 type Action = {
   id: number;
@@ -366,7 +367,11 @@ export function AICursor() {
         <b>AI DJ</b>
         {c.label && <span>{c.label}</span>}
       </div>
-      {c.carry && <div className="ai-carry">♪ {c.carry}</div>}
+      {c.carry && (
+        <div className="ai-carry">
+          <Icon name="note" size={12} /> {c.carry}
+        </div>
+      )}
     </div>
   );
 }

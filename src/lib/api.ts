@@ -200,6 +200,12 @@ export type UiState = {
   deck_stems: [DeckStems, DeckStems];
   /** recording the mix: [file, seconds so far] */
   recording?: [string, number] | null;
+  /** the recording becomes a visualizer video when it stops */
+  recording_video?: boolean;
+  /** a video being rendered: progress 0..1 */
+  video_render?: number | null;
+  /** the DJ is mixing this track in by hand; the autopilot follows */
+  following?: string | null;
 };
 
 export type Track = {
@@ -439,6 +445,10 @@ export const api = {
     invoke<void>("sampler_edit", { slot, gain: o.gain ?? null, looped: o.looped ?? null, sync: o.sync ?? null, name: o.name ?? null }),
   samplerVolume: (v: number) => invoke<void>("sampler_volume", { v }),
   record: (on: boolean) => invoke<string>("record", { on }),
+  recordVideo: (on: boolean) => invoke<string>("record_video", { on }),
+  cancelVideo: () => invoke<void>("cancel_video"),
+  quickTransition: (style?: string) => invoke<string>("quick_transition", { style: style ?? null }),
+  aiNudge: (kind: "more_energy" | "less_energy" | "surprise") => invoke<string>("ai_nudge", { kind }),
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   setManualRate: (deck: number, rate: number) => invoke<void>("set_manual_rate", { deck, rate }),
   getLyrics: (trackId: number, start = false) => invoke<LyricsView>("get_lyrics", { trackId, start }),
@@ -531,9 +541,15 @@ export function toast(msg: string, action?: { label: string; run: () => void }, 
 
 export async function refreshLibrary() {
   const tracks = await api.getLibrary();
+  const old = useStore.getState().byId;
   useStore.setState({ tracks, byId: new Map(tracks.map((t) => [t.id, t])) });
-  // analysis results may have changed bpm/grid: drop cached analyses
-  analysisCache.clear();
+  // only forget analyses that may have changed (re-analyzed, new tempo, or not ready last time):
+  // clearing everything made grids, BAR readouts and the grid editor flicker on every star rating
+  for (const [id, a] of analysisCache) {
+    const was = old.get(id);
+    const now = tracks.find((t) => t.id === id);
+    if (!a || !was || !now || was.bpm !== now.bpm || was.status !== now.status) analysisCache.delete(id);
+  }
 }
 
 export const IMPORT_EXTENSIONS = ["mp3", "m4a", "mp4", "m4v", "aac", "flac", "wav", "aif", "aiff", "ogg", "alac"];
@@ -558,8 +574,8 @@ export async function initStore() {
   await listen<{ device: string; reason: string; undoable: boolean }>("audio://switched", (e) => {
     const p = e.payload;
     if (p.undoable)
-      toast(`🎛 Audio switched to ${p.device} — ${p.reason}`, { label: "Undo", run: () => api.undoAudioSwitch() }, 8000);
-    else toast(`🔈 ${p.reason}: audio back on ${p.device}`);
+      toast(`Audio switched to ${p.device} — ${p.reason}`, { label: "Undo", run: () => api.undoAudioSwitch() }, 8000);
+    else toast(`${p.reason}: audio back on ${p.device}`);
   });
   await listen("playlists://changed", () => refreshPlaylists());
   refreshPlaylists().catch(() => {});

@@ -162,33 +162,16 @@ impl Core {
         Harmony { key_shift, vocal_carry: plan.vocal_carry != Some(false) && fits && d.abs() < 0.6 && full(m) && full(o) }
     }
 
-    /// The outgoing track's strongest 2-bar vocal phrase in the 16 bars before `swap_bar`
-    /// (seconds), for the hook loop. None when the vocals there are too quiet.
+    /// A clean loop of the outgoing track's hook in the 16 bars before `swap_bar` (seconds):
+    /// one whole sung line, nothing cut. None without lyrics or a clean line — then the vocal
+    /// just carries on and echoes out instead of looping fragments.
     fn vocal_hook(&self, track: i64, a: &crate::analysis::Analysis, swap_bar: f64) -> Option<[f64; 2]> {
         let bar = 240.0 / a.bpm.max(1.0);
-        // a real hook first: a repeated lyric line sung in the bars before the swap
-        if let Some(map) = self.song_map(track) {
-            if let Some([s, e]) = crate::songmap::hook_loop_in(&map, swap_bar - 16.0, swap_bar) {
-                return Some([a.first_beat + s * bar, a.first_beat + e * bar]);
-            }
-        }
-        let vb = self.dj.lock().vocal_bars.get(&track).cloned()?;
-        let mut sorted: Vec<f32> = vb.iter().copied().filter(|x| *x > 1e-4).collect();
-        if sorted.len() < 8 {
-            return None;
-        }
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        let median = sorted[sorted.len() / 2];
-        let sb = swap_bar.round() as i64;
-        let (w, e) = (1..=8)
-            .map(|k| sb - 2 * k)
-            .filter(|w| *w >= 0 && ((w + 1) as usize) < vb.len())
-            .map(|w| (w, (vb[w as usize] + vb[w as usize + 1]) / 2.0))
-            .max_by(|x, y| x.1.partial_cmp(&y.1).unwrap())?;
-        if e < median * 0.8 {
-            return None;
-        }
-        Some([a.first_beat + w as f64 * bar, a.first_beat + (w + 2) as f64 * bar])
+        let lyrics = crate::lyrics::get(track)?;
+        let words: Vec<[f64; 2]> = lyrics.words.iter().map(|w| [(w.s - a.first_beat) / bar, (w.e - a.first_beat) / bar]).collect();
+        let map = self.song_map(track)?;
+        let [s, e] = crate::songmap::hook_loop_in(&map, &words, swap_bar - 16.0, swap_bar)?;
+        Some([a.first_beat + s * bar, a.first_beat + e * bar])
     }
 }
 
@@ -289,6 +272,8 @@ pub struct DjState {
     pub stem_want: [Option<i64>; 2],
     /// Last queued-song prefetch started (debounce).
     pub stem_prefetch: Option<(i64, Instant)>,
+    /// Working alongside a human DJ (see copilot.rs).
+    pub copilot: crate::copilot::Copilot,
 }
 
 pub struct Core {
@@ -318,6 +303,10 @@ pub struct Core {
     pub cursor_alive: Mutex<Option<Instant>>,
     /// Mix recording in progress.
     pub recording: Mutex<Option<crate::recorder::Recording>>,
+    /// The on-air timeline while a recording will become a video.
+    pub video: Mutex<Option<crate::viz::Capture>>,
+    /// A video being rendered: (job, output file).
+    pub video_job: Mutex<Option<(Arc<crate::viz::Job>, PathBuf)>>,
     /// The sampler's 16 slots (saved to sampler.json).
     pub sampler: Mutex<Vec<Option<crate::sampler::Slot>>>,
 }
@@ -348,6 +337,12 @@ pub struct UiState {
     pub deck_stems: [DeckStems; 2],
     /// Recording the mix: (file, seconds so far).
     pub recording: Option<(String, f64)>,
+    /// The recording will be rendered as a video when it stops.
+    pub recording_video: bool,
+    /// A video being rendered: progress 0..1.
+    pub video_render: Option<f64>,
+    /// The DJ is mixing this track in by hand; the autopilot follows.
+    pub following: Option<String>,
 }
 
 /// What the VOCALS / MUSIC toggles of a deck can do right now.
@@ -401,6 +396,7 @@ impl Core {
     pub fn ui_state(&self) -> UiState {
         let engine = self.engine.status();
         let dj = self.dj.lock();
+        let following = dj.copilot.follow.as_ref().and_then(|f| f.track);
         let (total, pending) = *self.lib_counts.lock();
         let deck_stems = [0, 1].map(|i| self.deck_stems_state(&engine.decks[i]));
         UiState {
@@ -420,6 +416,9 @@ impl Core {
             deck_now: dj.deck_now.clone(),
             deck_stems,
             recording: self.recording.lock().as_ref().map(|r| (r.path.display().to_string(), r.started.elapsed().as_secs_f64())),
+            recording_video: self.video.lock().is_some(),
+            video_render: self.video_job.lock().as_ref().map(|(j, _)| j.progress()),
+            following: following.map(|id| self.track_name(id)),
         }
     }
 
@@ -899,7 +898,7 @@ impl Core {
                 (dj.deck_queues[i].first().cloned(), dj.deck_feed[i])
             };
             if let Some(it) = started {
-                self.log("dj", format!("▶ Deck {}: {}", i + 1, self.describe_item(&it)));
+                self.log("dj", format!("Deck {}: {}", i + 1, self.describe_item(&it)));
             }
             let Some(h) = head else {
                 if ds.next_item.is_some() {
@@ -950,7 +949,7 @@ impl Core {
         let name = self.describe_item(&head);
         if !self.engine.status().decks[deck].playing {
             self.deck_eject(deck);
-            return Ok(format!("{name} is on deck {} — press ▶", deck + 1));
+            return Ok(format!("{name} is on deck {} — press Play", deck + 1));
         }
         let t0 = Instant::now();
         while self.engine.status().decks[deck].next_item != Some(head.uid) {
@@ -996,6 +995,12 @@ impl Core {
     /// lets go of its loop and gets its music back as the mix starts. The other deck stops at
     /// the end.
     pub fn mix_to(&self, to: usize, style: automix::Style, bars: Option<f64>, by_ai: bool) -> Result<String> {
+        self.mix_to_at(to, style, bars, false, by_ai)
+    }
+
+    /// `mix_to`, optionally waiting for the playing deck's next phrase (8 bars) to start —
+    /// the "1" a DJ waits for — when there's room for the whole mix before the song ends.
+    pub fn mix_to_at(&self, to: usize, style: automix::Style, bars: Option<f64>, on_phrase: bool, by_ai: bool) -> Result<String> {
         let to = to.min(1);
         let from = 1 - to;
         let st = self.engine.status();
@@ -1030,18 +1035,24 @@ impl Core {
         };
         self.leave_autopilot_for_deck_queues();
         let mut c = automix::compile(id, &plan, &r, &ta, from, to);
-        // start on the playing deck's next bar (at least a quarter beat away)
-        c.trigger_beat = ((fd.beat + 0.25) / 4.0).ceil() * 4.0;
+        // start on the playing deck's next bar (at least a quarter beat away), or its next phrase
+        let next_bar = ((fd.beat + 0.25) / 4.0).ceil() * 4.0;
+        let next_phrase = ((fd.beat + 2.0) / 32.0).ceil() * 32.0;
+        c.trigger_beat = if on_phrase && next_phrase / 4.0 + r.length_bars <= fa.bars as f64 { next_phrase } else { next_bar };
+        let wait = (c.trigger_beat - fd.beat).max(0.0) * 60.0 / fd.bpm.max(1.0);
+        let trigger_bar = c.trigger_beat / 4.0 + 1.0;
         c.keep_in = keep_in;
         if keep_in {
             c.lanes.retain(|l| !(l.deck == to && l.param == crate::engine::Param::Volume)); // it's audible already
+            c.stem_lanes.retain(|l| l.0 != to); // and sings / plays as it is (a lyric loop)
         } else {
             c.to_start_sec = td.pos; // from where it's cued
         }
         self.engine.send(Cmd::CancelTransition);
         self.engine.send(Cmd::Arm(Box::new(c)));
+        let when = if wait >= 2.5 { format!("in {wait:.0} s (bar {trigger_bar})") } else { "on the next bar".into() };
         let msg = format!(
-            "Mixing deck {} → deck {} ({}, {} bars) on the next bar: {} → {}{}",
+            "Mixing deck {} → deck {} ({}, {} bars) {when}: {} → {}{}",
             from + 1,
             to + 1,
             r.style.name().replace('_', " "),
@@ -1328,32 +1339,102 @@ impl Core {
         Ok(())
     }
 
+    /// Record the mix for a visualizer video: the WAV goes to a temp file and the decks are
+    /// sampled to know which track is on air; stop_video renders the MP4.
+    pub fn start_video(&self, by_ai: bool) -> Result<String> {
+        if self.video_job.lock().is_some() {
+            bail!("a video is still being rendered");
+        }
+        if self.recording.lock().is_some() {
+            bail!("already recording");
+        }
+        let dir = std::env::temp_dir().join("waddle-video");
+        let wav = dir.join(recording_path("wav")?.file_name().unwrap_or_default());
+        self.start_recording_to(&wav, None)?;
+        self.log(if by_ai { "dj" } else { "user" }, "Recording a video of the mix");
+        *self.video.lock() = Some(crate::viz::Capture::start(self.engine.clone()));
+        Ok("Recording a video of the mix — it's rendered when you stop".into())
+    }
+
+    /// Stop the recording and render its video (blocks until done); returns the MP4.
+    pub fn stop_video(&self, by_ai: bool) -> Result<String> {
+        let cap = self.video.lock().take().ok_or_else(|| anyhow!("not recording a video"))?;
+        let samples = cap.finish();
+        let wav = PathBuf::from(self.stop_recording_with(None)?);
+        let out = wav.with_extension("mp4");
+        let out = recording_path("mp4").map(|p| p.with_file_name(out.file_name().unwrap_or_default())).unwrap_or(out);
+        let cues: Vec<(f64, String, String)> = crate::viz::cues(&samples)
+            .into_iter()
+            .filter_map(|(t, id)| self.lib.track(id).map(|tr| (t, tr.title, tr.artist)))
+            .collect();
+        let job = Arc::new(crate::viz::Job::default());
+        *self.video_job.lock() = Some((job.clone(), out.clone()));
+        let res = crate::viz::render(&wav, &out, &samples, &cues, &job);
+        *self.video_job.lock() = None;
+        let who = if by_ai { "dj" } else { "user" };
+        match res {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&wav);
+                self.log(who, format!("Saved a video of the mix to {}", out.display()));
+                Ok(out.display().to_string())
+            }
+            Err(e) => {
+                // keep the audio: move it next to the other recordings
+                let keep = out.with_extension("wav");
+                let kept = std::fs::rename(&wav, &keep).or_else(|_| std::fs::copy(&wav, &keep).map(|_| ()));
+                let note = if kept.is_ok() { format!(" (the audio is saved as {})", keep.display()) } else { String::new() };
+                let msg = format!("The video couldn't be made: {e}{note}");
+                self.log(who, msg.clone());
+                Err(anyhow!(msg))
+            }
+        }
+    }
+
+    /// Stop rendering a video (the audio is kept).
+    pub fn cancel_video(&self) {
+        if let Some((j, _)) = self.video_job.lock().as_ref() {
+            j.cancel();
+        }
+    }
+
     /// Start recording the master output to ~/Music/Waddle/Recordings/….wav.
     pub fn start_recording(&self, by_ai: bool) -> Result<String> {
-        let mut rec = self.recording.lock();
-        if let Some(r) = rec.as_ref() {
+        if let Some(r) = self.recording.lock().as_ref() {
             return Ok(format!("Already recording to {}", r.path.display()));
         }
-        let home = std::env::var_os("HOME").map(PathBuf::from).ok_or_else(|| anyhow!("no home folder"))?;
-        let stamp = std::process::Command::new("date")
-            .arg("+%Y-%m-%d %H.%M.%S")
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)));
-        let path = home.join("Music").join("Waddle").join("Recordings").join(format!("Waddle mix {stamp}.wav"));
+        if self.video_job.lock().is_some() {
+            bail!("a video is still being rendered");
+        }
+        self.start_recording_to(&recording_path("wav")?, Some(by_ai))
+    }
+
+    /// log: None = quietly (a video's temp audio), else Some(by_ai).
+    fn start_recording_to(&self, path: &std::path::Path, log: Option<bool>) -> Result<String> {
+        let mut rec = self.recording.lock();
+        if rec.is_some() {
+            bail!("already recording");
+        }
+        let path = path.to_path_buf();
         let sr = self.engine.status().sample_rate.max(8000);
         let (r, tap) = crate::recorder::Recording::start(&path, sr)?;
         self.engine.send(Cmd::Record(Some(Box::new(tap))));
         let msg = format!("Recording the mix to {}", path.display());
         *rec = Some(r);
-        self.log(if by_ai { "dj" } else { "user" }, msg.clone());
+        if let Some(by_ai) = log {
+            self.log(if by_ai { "dj" } else { "user" }, msg.clone());
+        }
         Ok(msg)
     }
 
     /// Stop recording; returns the file.
     pub fn stop_recording(&self, by_ai: bool) -> Result<String> {
+        if self.video.lock().is_some() {
+            return self.stop_video(by_ai);
+        }
+        self.stop_recording_with(Some(by_ai))
+    }
+
+    fn stop_recording_with(&self, log: Option<bool>) -> Result<String> {
         let r = self.recording.lock().take().ok_or_else(|| anyhow!("not recording"))?;
         self.engine.send(Cmd::Record(None));
         let dropped = self.engine.status().rec_dropped;
@@ -1365,7 +1446,9 @@ impl Core {
         if dropped > 0 {
             msg.push_str(&format!(" — {:.1} s were lost (the disk fell behind)", dropped as f64 / sr));
         }
-        self.log(if by_ai { "dj" } else { "user" }, msg.clone());
+        if let Some(by_ai) = log {
+            self.log(if by_ai { "dj" } else { "user" }, msg.clone());
+        }
         Ok(path.display().to_string())
     }
 
@@ -1757,6 +1840,90 @@ impl Core {
         Ok(resolved)
     }
 
+    /// The whole set in one go: queue `ids` in order and plan every transition (from the
+    /// playing / opening / last queued track on) — the style per pair from tempo, genre and
+    /// energy, the mix points from each song's phrases. `overrides` (keyed by to_track_id)
+    /// change single transitions; anything left out is planned here. Starts the set when
+    /// nothing is playing and `start` is set. Returns one line per transition.
+    pub fn build_set(&self, ids: Vec<i64>, replace: bool, overrides: &[serde_json::Value], start: bool) -> Result<Vec<String>> {
+        let mut notes = Vec::new();
+        let ids: Vec<i64> = ids
+            .into_iter()
+            .filter(|id| match self.lib.track(*id) {
+                Some(t) if t.status == "ok" => true,
+                Some(t) => {
+                    notes.push(format!("skipped #{id} {}: not analyzed yet", t.title));
+                    false
+                }
+                None => {
+                    notes.push(format!("skipped #{id}: no such track"));
+                    false
+                }
+            })
+            .collect();
+        if ids.is_empty() {
+            bail!("no playable tracks given");
+        }
+        // what the first new track mixes out of
+        let st = self.engine.status();
+        let md = &st.decks[st.master];
+        let playing = md.track_id.filter(|_| md.playing);
+        let prev = {
+            let dj = self.dj.lock();
+            let starting = if dj.start_requested { dj.queue.front().copied() } else { None };
+            if replace {
+                playing.or(starting)
+            } else {
+                dj.queue.back().copied().or(playing).or(starting)
+            }
+        };
+        let queue = self.queue_tracks(ids.clone(), replace)?;
+        let order: Vec<i64> = prev.into_iter().chain(ids.iter().copied().filter(|id| Some(*id) != prev)).collect();
+        for w in order.windows(2) {
+            let (from, to) = (w[0], w[1]);
+            let (Some(ft), Some(tt), Ok(fa), Ok(ta)) = (self.lib.track(from), self.lib.track(to), self.analysis_of(from), self.analysis_of(to)) else { continue };
+            let master = self.expected_master_bpm(from);
+            let master = if master > 0.0 { master } else { fa.bpm };
+            let style = automix::auto_style(&ft, &tt, &fa, &ta, master);
+            let mut plan = automix::auto_plan(&ft, &tt, style);
+            plan.source = "ai".into();
+            plan.notes = "set plan".into();
+            if let Some(o) = overrides.iter().find(|o| o["to_track_id"].as_i64() == Some(to)) {
+                let mut v = serde_json::to_value(&plan)?;
+                if let (Some(base), Some(over)) = (v.as_object_mut(), o.as_object()) {
+                    for (k, x) in over {
+                        if !x.is_null() {
+                            base.insert(k.clone(), x.clone());
+                        }
+                    }
+                }
+                v["from_track_id"] = serde_json::json!(from);
+                v["source"] = serde_json::json!("ai");
+                match serde_json::from_value::<TransitionPlan>(v) {
+                    Ok(p) => plan = p,
+                    Err(e) => notes.push(format!("override for #{to} ignored: {e}")),
+                }
+            }
+            match self.plan_transition(plan) {
+                Ok(r) => notes.push(format!(
+                    "#{from} → #{to} {}: {} over {} bars from bar {}{}{}",
+                    self.track_name(to),
+                    r.style.name(),
+                    r.length_bars,
+                    r.mix_out_bar,
+                    if r.tempo_synced { String::new() } else { format!(" (tempo {:.0}→{:.0}, not beat-matched)", master, ta.bpm) },
+                    r.warnings.first().map(|w| format!(" — {w}")).unwrap_or_default()
+                )),
+                Err(e) => notes.push(format!("#{from} → #{to}: {e}")),
+            }
+        }
+        if start && !st.decks.iter().any(|d| d.playing) && !queue.is_empty() {
+            self.request_start();
+            notes.push("starting the set".into());
+        }
+        Ok(notes)
+    }
+
     /// A set was asked for and nothing is playing: start a fitting opener right away (the AI
     /// builds the set from it). Returns the track, or None when the request isn't a set.
     pub fn quick_start(&self, brief: &str) -> Option<i64> {
@@ -1781,7 +1948,7 @@ impl Core {
             dj.start_requested = true;
             dj.autopilot = true;
         }
-        self.log("dj", format!("▶ Starting with {} while the AI plans the set", self.track_name(id)));
+        self.log("dj", format!("Starting with {} while the AI plans the set", self.track_name(id)));
         Some(id)
     }
 
@@ -2305,7 +2472,8 @@ impl Core {
             }
         };
         if let Some(to) = done {
-            self.log("dj", format!("▶ Now playing {}", self.track_name(to)));
+            self.dj.lock().copilot.min_out_bar = None;
+            self.log("dj", format!("Now playing {}", self.track_name(to)));
             // like a DJ riding the pitch fader: the new track eases back to its own tempo over
             // 16 bars, so the set's tempo follows the music instead of staying at the opener's
             let m = st.master;
@@ -2348,7 +2516,7 @@ impl Core {
                                 dj.set_bpm = bpm;
                                 dj.tempo_hold = false;
                             }
-                            self.log("dj", format!("▶ Set started with {}", self.track_name(first)));
+                            self.log("dj", format!("Set started with {}", self.track_name(first)));
                         }
                         Err(e) => {
                             self.dj.lock().queue.pop_front();
@@ -2367,6 +2535,10 @@ impl Core {
         if !self.dj.lock().autopilot {
             return;
         }
+        // the DJ is mixing by hand: follow them, don't load or arm anything
+        if self.copilot_tick(&st) {
+            return;
+        }
         let m = st.master;
         let o = 1 - m;
         let md = &st.decks[m];
@@ -2376,7 +2548,7 @@ impl Core {
             if md.ended && dj.armed.is_none() {
                 dj.autopilot = false;
                 drop(dj);
-                self.log("dj", "■ Set finished — queue more tracks or describe a new set.");
+                self.log("dj", "Set finished — queue more tracks or describe a new set.");
             }
             return;
         }
@@ -2447,6 +2619,28 @@ impl Core {
         self.maybe_refill(&st, false);
     }
 
+    /// Key shift, vocal carry and the hook loop for a beat-matched blend — what makes a mix
+    /// sound like one song turning into the next rather than two songs at once.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn harmonize(&self, st: &EngineStatus, plan: &TransitionPlan, resolved: &mut automix::ResolvedPlan, cur: i64, fa: &crate::analysis::Analysis, ta: &crate::analysis::Analysis, m: usize, o: usize) {
+        if !(resolved.tempo_synced && matches!(resolved.style, automix::Style::Blend | automix::Style::BassSwap | automix::Style::FilterSweep)) {
+            return;
+        }
+        let h = self.harmony(st, m, o, fa, ta, resolved.incoming_rate, plan);
+        resolved.key_shift = h.key_shift;
+        resolved.vocal_carry = h.vocal_carry && plan.automation.is_empty();
+        if resolved.vocal_carry {
+            // hook loop: the outgoing vocal phrase repeats over the new drop for 8 bars
+            let swap = plan.bass_swap_bar.or(resolved.bass_swap_bar).unwrap_or(resolved.length_bars);
+            if let Some(hook) = self.vocal_hook(cur, fa, resolved.mix_out_bar + swap) {
+                if resolved.mix_in_bar + swap + 8.0 <= ta.bars as f64 {
+                    resolved.hook_loop_sec = Some(hook);
+                    resolved.length_bars = swap + 8.0;
+                }
+            }
+        }
+    }
+
     fn arm(&self, cur: i64, next: i64, m: usize, o: usize) {
         let (Some(from_t), Some(to_t)) = (self.lib.track(cur), self.lib.track(next)) else { return };
         let (Ok(fa), Ok(ta)) = (self.analysis_of(cur), self.analysis_of(next)) else { return };
@@ -2459,22 +2653,15 @@ impl Core {
         };
         let master = self.master_bpm(cur);
         let mut resolved = automix::resolve(&plan, &fa, &ta, master);
-        let st = self.engine.status();
-        if resolved.tempo_synced && matches!(resolved.style, automix::Style::Blend | automix::Style::BassSwap | automix::Style::FilterSweep) {
-            let h = self.harmony(&st, m, o, &fa, &ta, resolved.incoming_rate, &plan);
-            resolved.key_shift = h.key_shift;
-            resolved.vocal_carry = h.vocal_carry && plan.automation.is_empty();
-            if resolved.vocal_carry {
-                // hook loop: the outgoing vocal phrase repeats over the new drop for 8 bars
-                let swap = plan.bass_swap_bar.or(resolved.bass_swap_bar).unwrap_or(resolved.length_bars);
-                if let Some(hook) = self.vocal_hook(cur, &fa, resolved.mix_out_bar + swap) {
-                    if resolved.mix_in_bar + swap + 8.0 <= ta.bars as f64 {
-                        resolved.hook_loop_sec = Some(hook);
-                        resolved.length_bars = swap + 8.0;
-                    }
-                }
+        // the DJ moved things (jumped ahead, called a mix off): not before this bar
+        if let Some(min) = self.dj.lock().copilot.min_out_bar {
+            let last = (fa.bars as f64 - resolved.length_bars).max(resolved.mix_out_bar);
+            if resolved.mix_out_bar < min {
+                resolved.mix_out_bar = min.min(last);
             }
         }
+        let st = self.engine.status();
+        self.harmonize(&st, &plan, &mut resolved, cur, &fa, &ta, m, o);
         let id = {
             let mut dj = self.dj.lock();
             dj.next_trans_id += 1;
@@ -2557,4 +2744,19 @@ fn fmt_beats(b: f64) -> String {
 
 fn brief_has_genre(b: &str) -> bool {
     ["house", "edm", "techno", "trance", "dnb", "drum", "jungle", "dubstep", "trap", "hip hop", "disco", "garage", "festival", "big room", "progressive", "electro", "pop", "afro", "reggaeton"].iter().any(|w| b.contains(w))
+}
+
+/// ~/Music/Waddle/Recordings/Waddle mix <date time>.<ext> (folder created).
+fn recording_path(ext: &str) -> Result<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or_else(|| anyhow!("no home folder"))?;
+    let stamp = std::process::Command::new("date")
+        .arg("+%Y-%m-%d %H.%M.%S")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)));
+    let dir = home.join("Music").join("Waddle").join("Recordings");
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir.join(format!("Waddle mix {stamp}.{ext}")))
 }

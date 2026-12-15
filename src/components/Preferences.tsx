@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
+import { setTempoRange } from "./DeckPerf";
 import { api, ControllerStatus, DeviceInfo, MidiAction, Settings, toast, useStore } from "../lib/api";
 
-type Tab = "audio" | "controller" | "mixing" | "library" | "ai";
+type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "about";
 
 const BUFFER_SIZES = [64, 128, 256, 512, 1024, 2048];
 const STYLES = ["bass_swap", "blend", "filter_sweep", "echo_out", "cut"];
@@ -104,6 +106,7 @@ export function Preferences() {
     setBusy(true);
     try {
       const info = await api.saveSettings(draft);
+      setTempoRange(draft.mixing.tempo_slider_pct);
       if (info) toast(`Audio: ${info.device} · ${info.sample_rate} Hz${info.latency_ms ? ` · ${info.latency_ms.toFixed(1)} ms` : ""}`);
       else toast("Preferences saved");
       if (close) setShow(false);
@@ -128,6 +131,7 @@ export function Preferences() {
               ["mixing", "Mixing"],
               ["library", "Library"],
               ["ai", "AI DJ"],
+              ["about", "About"],
             ] as [Tab, string][]
           ).map(([t, l]) => (
             <div key={t} className={`side-item ${tab === t ? "on" : ""}`} onClick={() => setTab(t)}>
@@ -273,9 +277,14 @@ export function Preferences() {
               </Row>
               <div className="pref-status">
                 {ctl?.connected ? (
-                  <span className="ok">● Connected: {ctl.connected}</span>
+                  <span className="ok">
+                    <span className="status-dot on" />
+                    Connected: {ctl.connected}
+                  </span>
                 ) : (
-                  <span className="dim">○ No controller connected{ctl?.inputs.length ? ` (${ctl.inputs.length} MIDI input${ctl.inputs.length > 1 ? "s" : ""} found)` : " — plug one in via USB"}</span>
+                  <span className="dim">
+                    <span className="status-dot" />
+                    No controller connected{ctl?.inputs.length ? ` (${ctl.inputs.length} MIDI input${ctl.inputs.length > 1 ? "s" : ""} found)` : " — plug one in via USB"}</span>
                 )}
                 {ctl?.error && <div className="pref-error">{ctl.error}</div>}
               </div>
@@ -391,7 +400,10 @@ export function Preferences() {
           {tab === "ai" && (
             <>
               <h3>AI DJ</h3>
-              <Row label="Claude Code">{claude ? <span className="ok">● {claude}</span> : <span className="pref-error">Not found</span>}</Row>
+              <Row label="Claude Code">{claude ? <span className="ok">
+                    <span className="status-dot on" />
+                    {claude}
+                  </span> : <span className="pref-error">Not found</span>}</Row>
               <Row label="Keep the set going">
                 <Toggle on={draft.ai.auto_extend} onChange={(v) => set((d) => void (d.ai.auto_extend = v))} />
               </Row>
@@ -404,6 +416,8 @@ export function Preferences() {
             </>
           )}
 
+          {tab === "about" && <About />}
+
           <div className="prefs-footer">
             <button className="btn" onClick={() => setShow(false)}>
               Cancel
@@ -415,6 +429,33 @@ export function Preferences() {
               OK
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function About() {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    getVersion()
+      .then(setVersion)
+      .catch(() => setVersion(null));
+  }, []);
+  return (
+    <div className="about">
+      <img className="about-logo" src="/penguin.svg" alt="" />
+      <div className="about-name">Waddle</div>
+      <div className="about-version">{version ? `Version ${version}` : "\u00a0"}</div>
+      <div className="about-tag">An AI DJ for your music library</div>
+      <div className="about-meta">
+        <div>
+          <span>Made by</span>
+          <b>hackyguru</b>
+        </div>
+        <div>
+          <span>Source</span>
+          <b className="select">github.com/hackyguru/waddle</b>
         </div>
       </div>
     </div>

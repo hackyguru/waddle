@@ -37,7 +37,7 @@ function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
       </ActBtn>
       <button
         className="qbtn"
-        title="Play only a part of this song (✂)"
+        title="Play only a part of this song"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => useStore.setState({ segTrack: it.track_id, segEdit: { deck, item: it } })}
       >
