@@ -185,6 +185,14 @@ fn queue_set(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
     core.queue_tracks(track_ids, true).map_err(err)
 }
 
+/// A new set: forget what's been played (the AI may pick those songs again).
+#[tauri::command]
+fn history_clear(core: CoreState) {
+    let mut dj = core.dj.lock();
+    dj.history.clear();
+    dj.history_at.clear();
+}
+
 #[tauri::command]
 fn queue_add(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
     core.queue_tracks(track_ids, false).map_err(err)
@@ -882,6 +890,7 @@ pub fn run() {
             set_crossfader,
             queue_set,
             queue_add,
+            history_clear,
             start_set,
             stop_set,
             skip,

@@ -395,6 +395,7 @@ export const api = {
   setCueMix: (value: number) => invoke<void>("set_cue_mix", { value }),
   hotCue: (deck: number, index: number, clear: boolean) => invoke<void>("hot_cue", { deck, index, clear }),
   getPlaylists: () => invoke<Playlist[]>("get_playlists"),
+  historyClear: () => invoke<void>("history_clear"),
   playlistCreate: (name: string, o: { smart?: SmartRules; tracks?: number[] } = {}) =>
     invoke<number>("playlist_create", { name, smart: o.smart ?? null, tracks: o.tracks ?? null }),
   playlistUpdate: (id: number, o: { name?: string; smart?: SmartRules; tracks?: number[] }) =>

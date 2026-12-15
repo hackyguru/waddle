@@ -83,6 +83,29 @@ function wordMatches(w: string, t: Track, hay: string): boolean {
   return hay.includes(w);
 }
 
+/** Start a new set: forget what's been played. Asks once more before it does. */
+function NewSetBtn() {
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 3000);
+    return () => clearTimeout(t);
+  }, [sure]);
+  return (
+    <button
+      className={`chip ${sure ? "danger" : ""}`}
+      title="Start a new set — clears the played list and the set timer"
+      onClick={() => {
+        if (!sure) return setSure(true);
+        setSure(false);
+        api.historyClear().then(() => toast("New set")).catch((e) => toast(String(e)));
+      }}
+    >
+      <Icon name={sure ? "check" : "plus"} size={12} /> {sure ? "Clear played?" : "New set"}
+    </button>
+  );
+}
+
 /** Stars for a song, shown straight away and saved in the background. */
 function rate(id: number, v: number) {
   useStore.setState((s) => {
@@ -571,6 +594,7 @@ export function Browser() {
             <Icon name="queueAdd" size={12} /> Save
           </ActBtn>
         )}
+        {view === "history" && rows.length > 0 && <NewSetBtn />}
       </div>
       {(view === "queue" || view === "history") && <SetFlow />}
       <div className="table">
