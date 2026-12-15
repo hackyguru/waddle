@@ -887,7 +887,7 @@ export function Browser() {
                   </div>
                   <div className="td grow dim2 artist">{t.artist}</div>
                   <div className="td genre dim2">{t.genre}</div>
-                  <div className={`td num bpm-cell bpm-col ${bpmFit}`}>{t.status === "ok" ? t.bpm?.toFixed(1) : t.status === "error" ? "err" : "…"}</div>
+                  <div className={`td num bpm-cell bpm-col ${bpmFit}`} title={t.status === "error" ? "Couldn't analyze — right-click to see why" : undefined}>{t.status === "ok" ? t.bpm?.toFixed(1) : t.status === "error" ? "err" : "…"}</div>
                   <div className={`td num key-cell key-col ${keyFit}`}>{t.camelot ?? ""}</div>
                   <div className="td en">
                     <EnergyBar v={t.energy} />
