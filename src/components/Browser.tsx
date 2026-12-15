@@ -556,6 +556,21 @@ export function Browser() {
             <Icon name="copy" size={12} /> Copy
           </ActBtn>
         )}
+        {view === "history" && rows.length > 0 && (
+          <ActBtn
+            className="chip"
+            title="Save these songs as a playlist"
+            onRun={async () => {
+              const name = `Set ${new Date().toLocaleDateString([], { month: "short", day: "numeric" })}`;
+              // each song once, in the order it was first played
+              const ids = [...new Set(rows.map((t) => t.id))];
+              const id = await api.playlistCreate(name, { tracks: ids });
+              toast(`Saved “${name}” · ${ids.length} songs`, { label: "Open", run: () => useStore.getState().setView(`pl:${id}`) });
+            }}
+          >
+            <Icon name="queueAdd" size={12} /> Save
+          </ActBtn>
+        )}
       </div>
       {(view === "queue" || view === "history") && <SetFlow />}
       <div className="table">
