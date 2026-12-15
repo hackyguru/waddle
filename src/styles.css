@@ -6303,3 +6303,21 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .ai-panel { transition: box-shadow 0.15s; }
 .ai-panel.drop-over { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 30px color-mix(in srgb, var(--accent) 20%, transparent); }
 .drag-ghost.has-target:not([class*="to-"]) .dg-target { color: var(--accent-text); }
+/* clear the library search, inside the box's right end */
+.browser-bar .search-x {
+  flex: none;
+  margin-left: -40px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--dim2);
+  cursor: pointer;
+  position: relative;
+  margin-right: 8px;
+}
+.browser-bar .search-x:hover { background: rgba(255, 255, 255, 0.14); color: var(--text); }
+.browser-bar .search { padding-right: 34px; }

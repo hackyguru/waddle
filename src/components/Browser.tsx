@@ -546,7 +546,18 @@ export function Browser() {
           title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && search) {
+              e.stopPropagation();
+              setSearch("");
+            }
+          }}
         />
+        {search && (
+          <button className="search-x" title="Clear (esc)" onClick={() => setSearch("")}>
+            <Icon name="x" size={12} />
+          </button>
+        )}
         <button
           className={`chip ${match.bpm ? "on" : ""}`}
           disabled={!ref}
