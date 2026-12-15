@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, importFilesDialog, importFolderDialog, songIdOf, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
+import { api, exportPlaylist, importFilesDialog, importFolderDialog, songIdOf, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -66,6 +66,13 @@ const ACTIONS: Action[] = [
       const at = ui?.history_at?.length === ui?.history.length ? ui?.history_at : undefined;
       return navigator.clipboard.writeText(tracklist(rows, at, false)).then(() => toast(`Copied ${rows.length} songs`));
     },
+  },
+  {
+    id: "export-set",
+    label: "Export the set as M3U…",
+    icon: "share",
+    when: () => !!st().ui?.history.length,
+    run: () => exportPlaylist(`Set ${new Date().toLocaleDateString()}`, st().ui?.history ?? []),
   },
   { id: "imp-files", label: "Import music files…", icon: "fileAdd", run: () => importFilesDialog() },
   { id: "imp-dir", label: "Add a music folder…", icon: "folderAdd", run: () => importFolderDialog() },

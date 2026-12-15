@@ -185,6 +185,26 @@ fn queue_set(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
     core.queue_tracks(track_ids, true).map_err(err)
 }
 
+/// Write songs to an .m3u8 playlist file other apps can open. Streamed (Audius) and
+/// separated (stem) songs have no file to point at, so they're left out.
+#[tauri::command]
+fn export_m3u(core: CoreState, ids: Vec<i64>, path: String) -> Result<(usize, usize), String> {
+    let mut out = String::from("#EXTM3U\n");
+    let (mut n, mut skipped) = (0, 0);
+    for id in ids {
+        match core.lib.track(id) {
+            Some(t) if std::path::Path::new(&t.path).is_absolute() => {
+                let name = if t.artist.is_empty() { t.title.clone() } else { format!("{} - {}", t.artist, t.title) };
+                out.push_str(&format!("#EXTINF:{},{}\n{}\n", t.duration.round() as i64, name.replace('\n', " "), t.path));
+                n += 1;
+            }
+            _ => skipped += 1,
+        }
+    }
+    std::fs::write(&path, out).map_err(|e| e.to_string())?;
+    Ok((n, skipped))
+}
+
 /// Show a song's file in Finder (local files only).
 #[tauri::command]
 fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
@@ -911,6 +931,7 @@ pub fn run() {
             queue_add,
             history_clear,
             reveal_track,
+            export_m3u,
             start_set,
             stop_set,
             skip,

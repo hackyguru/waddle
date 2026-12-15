@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 
 export type DeckStatus = {
@@ -372,6 +372,7 @@ export const api = {
   setCrossfader: (value: number) => invoke<void>("set_crossfader", { value }),
   queueSet: (trackIds: number[]) => invoke<number[]>("queue_set", { trackIds }),
   revealTrack: (id: number) => invoke<void>("reveal_track", { id }),
+  exportM3u: (ids: number[], path: string) => invoke<[number, number]>("export_m3u", { ids, path }),
   queueAdd: (trackIds: number[]) => invoke<number[]>("queue_add", { trackIds }),
   startSet: () => invoke<string>("start_set"),
   stopSet: () => invoke<void>("stop_set"),
@@ -585,6 +586,18 @@ export async function importMusic(paths: string[]) {
     refreshLibrary();
   } catch (e) {
     toast(`Import failed: ${e}`);
+  }
+}
+
+/** Save songs as an .m3u8 playlist file, asking where. */
+export async function exportPlaylist(name: string, ids: number[]) {
+  const path = await saveDialog({ title: "Export playlist", defaultPath: `${name.replace(/[\/:]/g, "-")}.m3u8`, filters: [{ name: "Playlist", extensions: ["m3u8", "m3u"] }] });
+  if (!path) return;
+  try {
+    const [n, skipped] = await api.exportM3u(ids, path);
+    toast(`Exported ${n} song${n === 1 ? "" : "s"}${skipped ? ` · ${skipped} streamed or separated left out` : ""}`);
+  } catch (e) {
+    toast(String(e));
   }
 }
 

@@ -6,7 +6,7 @@ import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Icon, Popover, pressable, type IconName } from "./ui";
-import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFolderDialog, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -296,6 +296,17 @@ export function Sidebar() {
                   >
                     <Icon name="sparkles" />
                     Edit rules
+                  </button>
+                )}
+                {p.tracks.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setPlMenu(null);
+                      exportPlaylist(p.name, p.tracks);
+                    }}
+                  >
+                    <Icon name="share" />
+                    Export as M3U…
                   </button>
                 )}
                 <button
