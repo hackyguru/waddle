@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
 import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Icon, Popover, pressable, type IconName } from "./ui";
-import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, fmtTime, importFilesDialog, importFolderDialog, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -205,18 +204,8 @@ export function Sidebar() {
     ["history", "Played", ui?.history.length],
     ["audius", "Audius", undefined],
   ];
-  const importFiles = async () => {
-    const picked = await open({
-      multiple: true,
-      title: "Import music",
-      filters: [{ name: "Music & video", extensions: IMPORT_EXTENSIONS }],
-    });
-    if (picked) importMusic(Array.isArray(picked) ? picked : [picked]);
-  };
-  const addFolder = async () => {
-    const dir = await open({ directory: true, multiple: false, title: "Add a music folder" });
-    if (typeof dir === "string") importMusic([dir]);
-  };
+  const importFiles = importFilesDialog;
+  const addFolder = importFolderDialog;
   return (
     <div className="sidebar">
       {items.map(([v, label, n]) => (

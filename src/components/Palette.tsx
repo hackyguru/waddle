@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, songIdOf, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
+import { api, importFilesDialog, importFolderDialog, songIdOf, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -66,6 +66,15 @@ const ACTIONS: Action[] = [
       const at = ui?.history_at?.length === ui?.history.length ? ui?.history_at : undefined;
       return navigator.clipboard.writeText(tracklist(rows, at, false)).then(() => toast(`Copied ${rows.length} songs`));
     },
+  },
+  { id: "imp-files", label: "Import music files…", icon: "fileAdd", run: () => importFilesDialog() },
+  { id: "imp-dir", label: "Add a music folder…", icon: "folderAdd", run: () => importFolderDialog() },
+  { id: "connect", label: "Connect an AI", icon: "plug", when: () => !st().ui?.agent_available, run: () => st().setShowConnect(true) },
+  {
+    id: "compact",
+    label: "Compact library rows",
+    icon: "sliders",
+    run: () => useLayout.setState((s) => ({ compact: !s.compact })),
   },
   { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },

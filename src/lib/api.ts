@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 
 export type DeckStatus = {
@@ -584,6 +585,17 @@ export async function importMusic(paths: string[]) {
   } catch (e) {
     toast(`Import failed: ${e}`);
   }
+}
+
+/** Pick music files to import. */
+export async function importFilesDialog() {
+  const picked = await openDialog({ multiple: true, title: "Import music", filters: [{ name: "Music & video", extensions: IMPORT_EXTENSIONS }] });
+  if (picked) importMusic(Array.isArray(picked) ? picked : [picked]);
+}
+/** Pick a folder of music to import. */
+export async function importFolderDialog() {
+  const dir = await openDialog({ directory: true, multiple: false, title: "Add a music folder" });
+  if (typeof dir === "string") importMusic([dir]);
 }
 
 let libTimer: number | undefined;
