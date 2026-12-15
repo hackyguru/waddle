@@ -33,7 +33,11 @@ export function searchAudius(q: string, immediate = false) {
   clearTimeout(timer);
   const run = async () => {
     const query = q.trim();
-    if (!query) return useStore.setState({ audiusResults: [], audiusFor: "", audiusLoading: false });
+    // clearing also drops any search still in flight
+    if (!query) {
+      seq++;
+      return useStore.setState({ audiusResults: [], audiusFor: "", audiusLoading: false });
+    }
     const my = ++seq;
     useStore.setState({ audiusLoading: true });
     try {

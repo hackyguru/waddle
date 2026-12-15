@@ -48,8 +48,19 @@ export function AudiusBrowser() {
           placeholder="Search Audius"
           value={q}
           onChange={(e) => searchAudius(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && searchAudius(q, true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") searchAudius(q, true);
+            if (e.key === "Escape" && q) {
+              e.stopPropagation();
+              searchAudius("", true);
+            }
+          }}
         />
+        {q && (
+          <button className="search-x" title="Clear (esc)" onClick={() => searchAudius("", true)}>
+            <Icon name="x" size={12} />
+          </button>
+        )}
         <div className="browser-count">{loading ? "searching…" : shownFor ? `${results.length} on Audius` : ""}</div>
       </div>
       <div className="table">
