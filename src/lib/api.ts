@@ -772,3 +772,32 @@ export function revealSong(t: { id: number; path: string }) {
   useLayout.setState({ lib: true });
   useStore.setState({ view: "collection", search: "", reveal: songIdOf(t) });
 }
+
+/** How far apart two songs are for a mix: tempo gap (half / double time counts) plus a penalty for a clashing key. */
+export function mixDistance(a: Track, b: Track): number {
+  const bpm = a.bpm && b.bpm ? Math.min(...[b.bpm, b.bpm * 2, b.bpm / 2].map((x) => Math.abs(x / a.bpm! - 1) * 100)) : 4;
+  const key = a.camelot && b.camelot ? (camelotCompatible(a.camelot, b.camelot) ? 0 : 6) : 3;
+  return bpm + key;
+}
+
+/** Reorder songs so each one mixes easily into the next, starting from `from` (nearest neighbour). */
+export function smoothOrder<T>(items: T[], track: (x: T) => Track | undefined, from?: Track): T[] {
+  const left = [...items];
+  const out: T[] = [];
+  let cur = from;
+  while (left.length) {
+    let best = 0;
+    if (cur) {
+      let d = Infinity;
+      left.forEach((x, i) => {
+        const t = track(x);
+        const v = t ? mixDistance(cur!, t) : 1e6;
+        if (v < d) (d = v), (best = i);
+      });
+    }
+    const [x] = left.splice(best, 1);
+    out.push(x);
+    cur = track(x) ?? cur;
+  }
+  return out;
+}

@@ -6,7 +6,7 @@ import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
-import { api, bpmClose, camelotCompatible, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
+import { api, bpmClose, camelotCompatible, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
 /** Library row height: compact rows fit more songs (Preferences › Appearance). */
@@ -698,6 +698,21 @@ export function Browser() {
       toast(String(e));
     }
   };
+  const smoothQueue = async () => {
+    const prev = [...(useStore.getState().ui?.queue ?? [])];
+    const from = ref ? byId.get(ref.id) : undefined;
+    const next = smoothOrder(prev, (id) => byId.get(id), from);
+    if (next.every((id, i) => id === prev[i])) return toast("Already in a smooth order");
+    await api.queueSet(next);
+    toast("Queue smoothed", {
+      label: "Undo",
+      run: () => {
+        const live = useStore.getState().ui?.queue ?? [];
+        if (live.length === next.length && live.every((id, i) => id === next[i])) api.queueSet(prev).catch((e) => toast(String(e)));
+        else toast("The queue has changed since");
+      },
+    }, 6000);
+  };
   const removeIds = (gone: Set<number>) => {
     const cur = view === "queue" ? (queue ?? []) : (pl?.tracks ?? []);
     const next = cur.filter((id) => !gone.has(id));
@@ -799,6 +814,12 @@ export function Browser() {
             title="Start a new set — clears the played list and the set timer"
             run={() => api.historyClear().then(() => toast("New set"))}
           />
+        )}
+        {view === "queue" && rows.length > 2 && (
+          <ActBtn className="chip" title="Reorder so each song mixes easily into the next (tempo and key), starting from the song on air" onRun={smoothQueue}>
+            <Icon name="waves" size={12} />
+            <span className="chip-lbl">Smooth</span>
+          </ActBtn>
         )}
         {view === "queue" && rows.length > 0 && (
           <ConfirmChip icon="trash" label="Clear" ask="Clear queue?" title="Empty the AI queue" run={() => api.queueSet([]).then(() => toast("Queue cleared"))} />
