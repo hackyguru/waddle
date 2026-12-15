@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "targets": ["app"],
+    "category": "Music",
+    "copyright": "Copyright © 2026 hackyguru. AGPL-3.0.",
+    "macOS": { "minimumSystemVersion": "13.3", "hardenedRuntime": true },
+    "resources": { "../LICENSE": "LICENSE", "../NOTICE": "NOTICE", "../release/out/THIRD-PARTY.txt": "THIRD-PARTY.txt" }
+  }
+}

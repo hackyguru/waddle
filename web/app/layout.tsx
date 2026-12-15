@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Navbar } from "@/components/Navbar";
 import "./globals.css";
+import "./bento.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://waddle.hackyguru.com"),

@@ -2,7 +2,11 @@
 
 An AI DJ for your own music library. Describe the set you want ("liquid DnB, start mellow, build to rolling"), and your Claude picks the tracks, orders them by tempo, key and energy, and plans every transition. A native audio engine then performs the mix on the beat.
 
-## Run
+## Download
+
+[Download Waddle for Mac](https://github.com/hackyguru/waddle/releases/latest/download/Waddle-apple-silicon.dmg) (Apple silicon, macOS 13.3 or newer), open it and drag Waddle to Applications. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+
+## Run from source
 
 Prerequisites: Rust (stable), Node 20+ and pnpm. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
 
@@ -19,6 +23,10 @@ pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle
 ## Website
 
 The landing page is a Next.js app in `web/` (`cd web && pnpm install && pnpm dev`, then http://localhost:3000). On Vercel, set the project's **Root Directory** to `web`. It is its own Vercel project, hosted at waddle.hackyguru.com.
+
+## Releasing
+
+`release/build.sh` builds, signs, notarizes and packs `release/out/Waddle-apple-silicon.dmg`. It needs a Developer ID Application certificate and a saved notarization login (see the top of the script). Raise `version` in `src-tauri/tauri.conf.json` first, and keep the file name: the download links point at it.
 
 ## Play this next
 
