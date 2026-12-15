@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, fmtTime, toast, Track, useStore } from "../lib/api";
+import { api, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -13,7 +13,7 @@ import { Icon, IconName } from "./ui";
 export const usePalette = create<{ open: boolean; deck?: number }>(() => ({ open: false }));
 
 type Action = { id: string; label: string; icon: IconName; keys?: string; run: () => unknown; when?: () => boolean };
-type Item = { kind: "action"; a: Action } | { kind: "track"; t: Track } | { kind: "ask"; text: string };
+type Item = { kind: "action"; a: Action } | { kind: "track"; t: Track; fit?: boolean } | { kind: "ask"; text: string };
 
 const st = () => useStore.getState();
 const decks = () => st().ui?.engine.decks;
@@ -57,6 +57,20 @@ const ACTIONS: Action[] = [
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
 ];
 
+/** With nothing typed: up to 5 songs that would mix with what's playing (tempo and key), not yet played. */
+function fits(tracks: Track[]): Track[] {
+  const ui = st().ui;
+  if (!ui) return [];
+  const m = ui.engine.decks[ui.engine.master];
+  const cur = m.track_id ? st().byId.get(m.track_id) : undefined;
+  if (!cur || !m.bpm) return [];
+  const skip = new Set([...ui.history, ...ui.engine.decks.map((d) => d.track_id ?? -1)]);
+  return tracks
+    .filter((t) => t.status === "ok" && !skip.has(t.id) && !stemPart(t) && bpmClose(t.bpm, m.bpm) && camelotCompatible(cur.camelot, t.camelot))
+    .sort((a, b) => Math.abs((a.energy ?? 5) - (cur.energy ?? 5)) - Math.abs((b.energy ?? 5) - (cur.energy ?? 5)))
+    .slice(0, 5);
+}
+
 function score(hay: string, words: string[]) {
   let s = 0;
   for (const w of words) {
@@ -98,7 +112,7 @@ export function Palette() {
       .filter((x) => x.s >= 0)
       .sort((x, y) => y.s - x.s)
       .map((x): Item => ({ kind: "action", a: x.a }));
-    if (!words.length) return acts.slice(0, 8);
+    if (!words.length) return [...fits(tracks).map((t): Item => ({ kind: "track", t, fit: true })), ...acts.slice(0, 8)];
     const songs = tracks
       .filter((t) => t.status === "ok")
       .map((t) => ({ t, s: score(`${t.title} ${t.artist}`.toLowerCase(), words) }))
@@ -164,8 +178,8 @@ export function Palette() {
             >
               {it.kind === "track" ? (
                 <>
-                  <span className="pal-ic">
-                    <Icon name="note" size={14} />
+                  <span className={`pal-ic ${it.fit ? "ai" : ""}`} title={it.fit ? "Mixes with what's playing" : undefined}>
+                    <Icon name={it.fit ? "sparkles" : "note"} size={14} />
                   </span>
                   <span className="pal-main">
                     <span className="pal-title">{it.t.title}</span>
