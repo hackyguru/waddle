@@ -371,6 +371,7 @@ export const api = {
   setParam: (deck: number, param: Param, value: number) => invoke<void>("set_param", { deck, param, value }),
   setCrossfader: (value: number) => invoke<void>("set_crossfader", { value }),
   queueSet: (trackIds: number[]) => invoke<number[]>("queue_set", { trackIds }),
+  revealTrack: (id: number) => invoke<void>("reveal_track", { id }),
   queueAdd: (trackIds: number[]) => invoke<number[]>("queue_add", { trackIds }),
   startSet: () => invoke<string>("start_set"),
   stopSet: () => invoke<void>("stop_set"),

@@ -940,6 +940,12 @@ export function Browser() {
                     Songs that mix with this
                   </button>
                 ) : null}
+                {t.path.startsWith("/") && (
+                  <button onClick={run(() => api.revealTrack(t.id).catch((err) => toast(String(err))))}>
+                    <Icon name="folder" />
+                    Show in Finder
+                  </button>
+                )}
                 <div className="sm-sep" />
                 {manualPl && (
                   <button

@@ -185,6 +185,18 @@ fn queue_set(core: CoreState, track_ids: Vec<i64>) -> Result<Vec<i64>, String> {
     core.queue_tracks(track_ids, true).map_err(err)
 }
 
+/// Show a song's file in Finder (local files only).
+#[tauri::command]
+fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
+    let t = core.lib.track(id).ok_or("Unknown song")?;
+    let p = std::path::Path::new(&t.path);
+    if !p.is_absolute() || !p.exists() {
+        return Err("That song isn't a file on this Mac".into());
+    }
+    std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// A new set: forget what's been played (the AI may pick those songs again).
 #[tauri::command]
 fn history_clear(core: CoreState) {
@@ -898,6 +910,7 @@ pub fn run() {
             queue_set,
             queue_add,
             history_clear,
+            reveal_track,
             start_set,
             stop_set,
             skip,
