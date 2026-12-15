@@ -370,7 +370,16 @@ impl Library {
     /// A song started playing in a set.
     pub fn mark_played(&self, id: i64) -> Result<()> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-        self.conn.lock().execute("UPDATE tracks SET plays=plays+1, last_played=?1 WHERE id=?2", params![now, id])?;
+        // a vocals / instrumental part counts for its song (stem://<song id>/<part>)
+        let c = self.conn.lock();
+        let path: Option<String> = c.query_row("SELECT path FROM tracks WHERE id=?1", [id], |r| r.get(0)).optional()?;
+        let id = path
+            .as_deref()
+            .and_then(|p| p.strip_prefix("stem://"))
+            .and_then(|r| r.split('/').next())
+            .and_then(|n| n.parse::<i64>().ok())
+            .unwrap_or(id);
+        c.execute("UPDATE tracks SET plays=plays+1, last_played=?1 WHERE id=?2", params![now, id])?;
         Ok(())
     }
 

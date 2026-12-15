@@ -322,6 +322,8 @@ fn history_clear(core: CoreState) {
     dj.history_at.clear();
     if let Some(id) = on_air {
         dj.played(id);
+        // it was already counted when it started
+        dj.unrecorded.retain(|x| *x != id);
     }
 }
 
