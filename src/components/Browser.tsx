@@ -308,6 +308,21 @@ export function Sidebar() {
                 )}
                 {p.tracks.length > 0 && (
                   <button
+                    title={p.smart ? "A regular playlist with the songs that match right now" : undefined}
+                    onClick={() => {
+                      setPlMenu(null);
+                      api
+                        .playlistCreate(`${p.name} copy`, { tracks: p.tracks })
+                        .then((id) => toast(`Made “${p.name} copy”`, { label: "Open", run: () => setView(`pl:${id}`) }))
+                        .catch((e) => toast(String(e)));
+                    }}
+                  >
+                    <Icon name="copy" />
+                    Duplicate
+                  </button>
+                )}
+                {p.tracks.length > 0 && (
+                  <button
                     onClick={() => {
                       setPlMenu(null);
                       exportPlaylist(p.name, p.tracks);
