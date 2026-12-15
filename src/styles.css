@@ -6399,3 +6399,22 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .keys-help { width: min(700px, calc(100vw - 40px)); }
 .next-label .mix-count { margin-left: auto; letter-spacing: 0; font-size: 11px; }
 .workspace > .ai-panel .now-card + .next-card { margin: 2px 12px 6px; }
+.welcome-connect {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  margin: 2px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.welcome-connect:hover { background: var(--accent-hi); }
+.welcome-connect { margin: 12px 0 16px; }

@@ -213,6 +213,11 @@ export function AIPanel() {
         {!chatted && (
           <div className="welcome">
             <div className="welcome-title">What should we play?</div>
+            {ui && !ui.agent_available && (
+              <button className="welcome-connect" onClick={() => setShowConnect(true)}>
+                <Icon name="plug" size={14} /> Connect an AI
+              </button>
+            )}
             {!playing && (
               <div className="preset-grid">
                 {PRESETS.map((p) => (
