@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, fmtTime, getAnalysis, getWaveform, sectionLabels, SECTION_COLORS, toast, useStore } from "../lib/api";
 import { useCanvasLoop } from "./Waveforms";
 import { Icon } from "./ui";
+import { THEME } from "../lib/theme";
 
 type Sel = { start: number; end: number; label: string | null } | null;
 
@@ -60,9 +61,9 @@ export function SegmentPicker() {
       const n = wf.low.length;
       const per = n / w;
       for (const [arr, color, scale] of [
-        [wf.low, "#2f6bff", 1],
-        [wf.mid, "#ffab3d", 0.8],
-        [wf.high, "#f4f1ea", 0.5],
+        [wf.low, THEME.accent, 1],
+        [wf.mid, THEME.accentText, 0.8],
+        [wf.high, "#fafafa", 0.5],
       ] as [Uint8Array, string, number][]) {
         ctx.beginPath();
         for (let x = 0; x < w; x++) {
@@ -110,9 +111,9 @@ export function SegmentPicker() {
       ctx.fillStyle = "rgba(8,9,11,0.6)";
       ctx.fillRect(0, rulerH, x0, wh);
       ctx.fillRect(x1, rulerH, w - x1, wh);
-      ctx.fillStyle = "rgba(255,225,77,0.12)";
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
       ctx.fillRect(x0, rulerH, x1 - x0, wh);
-      ctx.fillStyle = "#ffe14d";
+      ctx.fillStyle = THEME.accent;
       ctx.fillRect(x0, rulerH, 2 * dpr, wh);
       ctx.fillRect(x1 - 2 * dpr, rulerH, 2 * dpr, wh);
     }

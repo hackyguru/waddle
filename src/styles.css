@@ -6116,3 +6116,10 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .mb-btn:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .mb-x { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--dim2); display: grid; place-items: center; cursor: pointer; }
 .mb-x:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.btn.deck-a-btn, .btn.deck-b-btn { border: 0; color: #0a0a0c; font-weight: 600; }
+.btn.deck-a-btn { background: var(--a); }
+.btn.deck-b-btn { background: var(--b); }
+.btn.deck-a-btn:hover:not(:disabled), .btn.deck-b-btn:hover:not(:disabled) { filter: brightness(1.1); }
+.seg-picker, .modal { border-radius: 16px; }
+.seg-chips .chip.on { border-color: var(--accent) !important; background: var(--accent); color: #fff; }
+.modal-actions { gap: 8px; margin-top: 12px; }

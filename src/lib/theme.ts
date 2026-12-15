@@ -4,6 +4,7 @@ export const THEME = {
   text: "#ededef",
   dim: "#71717a",
   accent: "#8b7cff",
+  accentText: "#b9b0ff",
   amber: "#fbbf24",
   ok: "#34d399",
   /** deck A, deck B */

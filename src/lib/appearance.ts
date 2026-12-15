@@ -33,6 +33,7 @@ function apply(name: string) {
   r.setProperty("--accent-text", text);
   r.setProperty("--sel", `color-mix(in srgb, ${base} 16%, transparent)`);
   THEME.accent = base;
+  THEME.accentText = text;
 }
 
 apply(useAppearance.getState().accent);
