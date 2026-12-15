@@ -60,10 +60,10 @@ export function TapTempo({ t, x, y, onClose }: { t: Track; x: number; y: number;
             onKeyDown={(e) => e.key === "Enter" && save()}
           />
           <span className="dim2">BPM</span>
-          <button className="chip" disabled={!ok} onClick={() => n && setBpm((n / 2).toFixed(1))} title="Half">
+          <button className="chip" disabled={!(n / 2 >= 40)} onClick={() => setBpm((n / 2).toFixed(1))} title="Half">
             ½×
           </button>
-          <button className="chip" disabled={!ok} onClick={() => n && setBpm((n * 2).toFixed(1))} title="Double">
+          <button className="chip" disabled={!(n > 0 && n * 2 <= 250)} onClick={() => setBpm((n * 2).toFixed(1))} title="Double">
             2×
           </button>
           <button className="chip on" disabled={!ok} onClick={save}>

@@ -381,6 +381,7 @@ export const api = {
   skip: () => invoke<string>("skip"),
   aiBrief: (brief: string) => invoke<void>("ai_brief", { brief }),
   aiStop: () => invoke<void>("ai_stop"),
+  setRatings: (trackIds: number[], stars: number) => invoke<void>("set_ratings", { trackIds, stars }),
   setTrackBpm: (trackId: number, bpm: number) => invoke<void>("set_track_bpm", { trackId, bpm }),
   connectionInfo: () => invoke<{ mcp_url: string; claude_path: string | null; command: string }>("connection_info"),
   redetectClaude: () => invoke<boolean>("redetect_claude"),
@@ -652,7 +653,11 @@ export async function initStore() {
       toast(`Audio switched to ${p.device} — ${p.reason}`, { label: "Undo", run: () => api.undoAudioSwitch() }, 8000);
     else toast(`${p.reason}: audio back on ${p.device}`);
   });
-  await listen("playlists://changed", () => refreshPlaylists());
+  let plTimer = 0;
+  await listen("playlists://changed", () => {
+    clearTimeout(plTimer);
+    plTimer = window.setTimeout(() => refreshPlaylists().catch(() => {}), 120);
+  });
   refreshPlaylists().catch(() => {});
   await listen("library://changed", () => {
     clearTimeout(libTimer);

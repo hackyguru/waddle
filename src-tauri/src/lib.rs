@@ -522,6 +522,17 @@ fn set_rating(core: CoreState, track_id: i64, stars: u8) -> Result<(), String> {
     Ok(())
 }
 
+/// Rate many songs at once (one refresh for all of them).
+#[tauri::command]
+fn set_ratings(core: CoreState, track_ids: Vec<i64>, stars: u8) -> Result<(), String> {
+    for id in track_ids {
+        core.lib.set_rating(id, stars).map_err(err)?;
+    }
+    let _ = core.app.emit("library://changed", ());
+    let _ = core.app.emit("playlists://changed", ());
+    Ok(())
+}
+
 #[tauri::command]
 fn sampler_bank(core: CoreState) -> Vec<Option<sampler::Slot>> {
     core.sampler.lock().clone()
@@ -1007,6 +1018,7 @@ pub fn run() {
             playlist_update,
             playlist_delete,
             set_rating,
+            set_ratings,
             hot_cue_meta,
             memory_cue,
             reveal_file,

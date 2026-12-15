@@ -157,7 +157,7 @@ function rate(id: number | number[], v: number) {
     const tracks = s.tracks.map((x) => (ids.has(x.id) ? { ...x, rating: v } : x));
     return { tracks, byId: new Map(tracks.map((x) => [x.id, x])) };
   });
-  Promise.all([...ids].map((i) => api.setRating(i, v))).catch((er) => toast(String(er)));
+  (ids.size > 1 ? api.setRatings([...ids], v) : api.setRating([...ids][0], v)).catch((er) => toast(String(er)));
 }
 
 function Stars({ t }: { t: Track }) {
@@ -586,6 +586,7 @@ export function Browser() {
     return `Around ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   };
   const headRow = useRef(0);
+  const headFor = useRef<number[] | null>(null);
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
   const [tapFor, setTapFor] = useState<{ t: Track; x: number; y: number } | null>(null);
   const hlWords = useMemo(() => plainWords(search), [search]);
@@ -620,7 +621,7 @@ export function Browser() {
   // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.metaKey && e.code !== "KeyA") || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (e.defaultPrevented || (e.metaKey && e.key.toLowerCase() !== "a") || e.ctrlKey || e.altKey || e.isComposing) return;
       const body = bodyRef.current;
       if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
       const el = e.target as HTMLElement | null;
@@ -646,9 +647,9 @@ export function Browser() {
         return;
       }
       if (digit) {
-        if (e.shiftKey || e.repeat || inSearch || (cur < 0 && !multi.length)) return;
+        if (e.shiftKey || e.repeat || inSearch || (cur < 0 && multi.length < 2)) return;
         e.preventDefault();
-        if (multi.length) {
+        if (multi.length > 1) {
           rate(multi, Number(digit[1]));
           toast(digit[1] === "0" ? `Cleared ${multi.length} ratings` : `Rated ${multi.length} songs ${"★".repeat(Number(digit[1]))}`);
         } else rate(rows[cur].id, Number(digit[1]));
@@ -694,11 +695,20 @@ export function Browser() {
       e.preventDefault();
       // ⇧↑ ⇧↓ grow / shrink a selection from the selected song
       if (e.shiftKey && cur >= 0) {
-        const from = multi.length ? headRow.current : cur;
+        // keep growing from where the last ⇧-arrow left off; any other selection grows from its far end
+        let from = cur;
+        if (multi.length && headFor.current === multi) from = headRow.current;
+        else if (multi.length) {
+          const inSel = new Set(multi);
+          const at = rows.map((r, i) => (inSel.has(r.id) ? i : -1)).filter((i) => i >= 0);
+          if (at.length) from = Math.abs(at[0] - cur) > Math.abs(at[at.length - 1] - cur) ? at[0] : at[at.length - 1];
+        }
         const head = Math.max(0, Math.min(rows.length - 1, from + (e.key === "ArrowDown" ? 1 : -1)));
         headRow.current = head;
         const [lo, hi] = cur < head ? [cur, head] : [head, cur];
-        setMulti(lo === hi ? [] : rows.slice(lo, hi + 1).map((r) => r.id));
+        const sel = lo === hi ? [] : rows.slice(lo, hi + 1).map((r) => r.id);
+        headFor.current = sel;
+        setMulti(sel);
         const top = head * rowH();
         if (top < body.scrollTop) body.scrollTop = top;
         else if (top + rowH() > body.scrollTop + body.clientHeight) body.scrollTop = top + rowH() - body.clientHeight;
@@ -1017,7 +1027,9 @@ export function Browser() {
                   </div>
                   <div className="td grow title-cell">
                     {view === "queue" && !playing && (() => {
-                      const prev = idx > 0 ? rows[idx - 1] : ref ? byId.get(ref.id) : undefined;
+                      // the song before it in the real queue (a search may be hiding some)
+                      const s = srcIdx[idx];
+                      const prev = s > 0 ? byId.get((queue ?? [])[s - 1]) : ref ? byId.get(ref.id) : undefined;
                       const why = prev ? hardMix(prev, t) : null;
                       return why && <span className="jump" title={`Hard mix from “${prev!.title}”: ${why}`} />;
                     })()}
