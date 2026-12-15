@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { api, useStore } from "../lib/api";
 import { quickTransition } from "./Mixer";
 import { usePalette } from "./Palette";
+import { useLayout } from "../lib/layout";
 
 export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
@@ -16,6 +17,7 @@ export const SHORTCUTS: [string, string][] = [
   ["S", "Sync deck 1"],
   ["L", "Sync deck 2"],
   ["T", "Quick transition"],
+  ["H", "Hide / show the library"],
   ["⌘K", "Search songs and actions"],
   ["⌘,", "Preferences"],
   ["?", "These shortcuts"],
@@ -42,6 +44,11 @@ export function useDeckKeys() {
       if (e.key === "Escape" && useKeysHelp.getState().open) return useKeysHelp.setState({ open: false });
       if (e.repeat) return;
       const deck = { f: 0, j: 1, d: 0, k: 1, s: 0, l: 1 }[k];
+      if (k === "h") {
+        e.preventDefault();
+        useLayout.setState((s) => ({ lib: !s.lib }));
+        return;
+      }
       if (k === "t") {
         e.preventDefault();
         quickTransition();

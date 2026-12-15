@@ -5938,3 +5938,28 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 .accent-swatch:hover { transform: scale(1.1); }
 .accent-swatch.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; color: var(--text); }
 .prefs-footer { background: var(--surface); border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.main { position: relative; }
+.lib-show {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(30, 30, 36, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: var(--dim2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.lib-show:hover { color: var(--text); }
+.main > .lib-show { position: static; transform: none; align-self: center; margin: 0 auto 2px; flex: none; height: 28px; }

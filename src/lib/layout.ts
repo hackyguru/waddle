@@ -5,6 +5,8 @@ type Layout = {
   waves: boolean;
   /** library + AI panel height in px; null = automatic */
   lowerH: number | null;
+  /** library shown under the decks (off = focus on the decks) */
+  lib: boolean;
 };
 
 const KEY = "waddle.layout";
@@ -12,9 +14,9 @@ const KEY = "waddle.layout";
 function load(): Layout {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null };
+    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null, lib: v.lib !== false };
   } catch {
-    return { waves: true, lowerH: null };
+    return { waves: true, lowerH: null, lib: true };
   }
 }
 
@@ -22,7 +24,7 @@ export const useLayout = create<Layout>(() => load());
 
 useLayout.subscribe((s) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH }));
+    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH, lib: s.lib }));
   } catch {
     /* storage unavailable: the layout just isn't remembered */
   }

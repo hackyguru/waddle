@@ -408,6 +408,7 @@ export default function App() {
   const waves = useLayout((s) => s.waves);
   const docked = useWide(1380);
   const savedLowerH = useLayout((s) => s.lowerH);
+  const lib = useLayout((s) => s.lib);
   // a height saved on a bigger screen must still leave the decks room in this window
   const winH = useWinH();
   const lowerH = savedLowerH != null ? Math.max(190, Math.min(savedLowerH, winH - 340)) : null;
@@ -425,17 +426,22 @@ export default function App() {
               <ScrollingWave deck={1} />
             </div>
           )}
-          <div className={`decks ${lowerH != null ? "fill" : ""}`}>
+          <div className={`decks ${lowerH != null || !lib ? "fill" : ""}`}>
             <Deck deck={0} />
             <Mixer />
             <Deck deck={1} />
           </div>
-          <Splitter />
-          <div className={`lower ${docked ? "docked" : ""}`} style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
+          {lib && <Splitter />}
+          {lib && <div className={`lower ${docked ? "docked" : ""}`} style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
             <Sidebar />
             <MainBrowser />
             {!docked && <AIPanel />}
-          </div>
+          </div>}
+          {!lib && (
+            <button className="lib-show" onClick={() => useLayout.setState({ lib: true })} title="Show the library">
+              <Icon name="up" size={13} /> Library <kbd>H</kbd>
+            </button>
+          )}
         </div>
         {docked && <AIPanel />}
       </div>
