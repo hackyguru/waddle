@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { api, exportPlaylist, importFilesDialog, importFolderDialog, songIdOf, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
+import { api, revealSong, exportPlaylist, importFilesDialog, importFolderDialog, bpmClose, stemPart, camelotCompatible, fmtTime, toast, Track, useArtwork, useStore } from "../lib/api";
 import { sendToDeck } from "../lib/drag";
 import { useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
@@ -193,8 +193,7 @@ export function Palette() {
     }
     if (reveal) {
       // ⇧: just find it in the library
-      useLayout.setState({ lib: true });
-      useStore.setState({ view: "collection", search: "", reveal: songIdOf(it.t) });
+      revealSong(it.t);
       return;
     }
     const d = targetDeck();

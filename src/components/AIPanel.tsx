@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtTime, songIdOf, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
-import { useLayout } from "../lib/layout";
-
-/** Find a song in the library: switch to it, select it and scroll it into view. */
-const reveal = (t: Track) => {
-  useLayout.setState({ lib: true });
-  useStore.setState({ view: "collection", search: "", reveal: songIdOf(t) });
-};
+import { api, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
 import { Icon } from "./ui";
 import { useDropOver } from "../lib/drag";
 import { MixCountdown } from "./Mixer";

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
+import { useLayout } from "./layout";
 
 export type DeckStatus = {
   track_id: number | null;
@@ -764,4 +765,10 @@ export function useArtwork(id: number | null | undefined): string | null {
     };
   }, [id]);
   return id == null ? null : (artCache.get(id) ?? null);
+}
+
+/** Find a song in the library: show the collection, select the song and scroll to it. */
+export function revealSong(t: { id: number; path: string }) {
+  useLayout.setState({ lib: true });
+  useStore.setState({ view: "collection", search: "", reveal: songIdOf(t) });
 }

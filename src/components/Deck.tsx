@@ -3,7 +3,7 @@ import { useLayout } from "../lib/layout";
 import { usePalette } from "./Palette";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
-import { api, songIdOf, usePlaylists, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
+import { api, revealSong, songIdOf, usePlaylists, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
@@ -359,8 +359,7 @@ export function Deck({ deck }: { deck: number }) {
             title={track ? `${track.title} — show in the library` : undefined}
             onClick={() => {
               if (!track) return;
-              useLayout.setState({ lib: true });
-              useStore.setState({ view: "collection", search: "", reveal: songIdOf(track) });
+              revealSong(track);
             }}
             onContextMenu={(e) => {
               if (!track) return;
@@ -574,8 +573,7 @@ export function Deck({ deck }: { deck: number }) {
           <button
             onClick={() => {
               setSongMenu(null);
-              useLayout.setState({ lib: true });
-              useStore.setState({ view: "collection", search: "", reveal: songIdOf(track) });
+              revealSong(track);
             }}
           >
             <Icon name="search" />
