@@ -59,6 +59,8 @@ pub struct Track {
     pub plays: u32,
     /// When it last did (unix seconds).
     pub last_played: Option<i64>,
+    /// When it joined the library (unix seconds; None for songs from before this was kept).
+    pub added: Option<i64>,
 }
 
 /// A playlist: a hand-made list, or "intelligent" (its rules pick the tracks).
@@ -131,7 +133,7 @@ pub struct Library {
     active_workers: AtomicUsize,
 }
 
-const TRACK_COLS: &str = "id, path, title, artist, album, genre, comment, duration, bpm, key, camelot, energy, status, rating, plays, last_played";
+const TRACK_COLS: &str = "id, path, title, artist, album, genre, comment, duration, bpm, key, camelot, energy, status, rating, plays, last_played, added";
 
 fn row_to_track(r: &rusqlite::Row) -> rusqlite::Result<Track> {
     Ok(Track {
@@ -151,6 +153,7 @@ fn row_to_track(r: &rusqlite::Row) -> rusqlite::Result<Track> {
         rating: r.get::<_, Option<i64>>(13)?.unwrap_or(0).clamp(0, 5) as u8,
         plays: r.get::<_, Option<i64>>(14)?.unwrap_or(0).max(0) as u32,
         last_played: r.get(15)?,
+        added: r.get(16)?,
     })
 }
 
@@ -196,6 +199,8 @@ impl Library {
         // play counts
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN plays INTEGER NOT NULL DEFAULT 0", []);
         let _ = conn.execute("ALTER TABLE tracks ADD COLUMN last_played INTEGER", []);
+        // when a song joined the library (unknown for older ones)
+        let _ = conn.execute("ALTER TABLE tracks ADD COLUMN added INTEGER", []);
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, smart TEXT, pos INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS playlist_tracks (playlist_id INTEGER NOT NULL, track_id INTEGER NOT NULL, pos INTEGER NOT NULL);
@@ -260,8 +265,8 @@ impl Library {
         }
         let tags = read_tags(p);
         self.conn.lock().execute(
-            "INSERT INTO tracks(path, mtime, title, artist, album, genre, comment, duration, status)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending')
+            "INSERT INTO tracks(path, mtime, title, artist, album, genre, comment, duration, status, added)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending', CAST(strftime('%s','now') AS INTEGER))
              ON CONFLICT(path) DO UPDATE SET mtime=excluded.mtime, title=excluded.title, artist=excluded.artist,
                album=excluded.album, genre=excluded.genre, comment=excluded.comment, duration=excluded.duration,
                status='pending'",
@@ -276,8 +281,8 @@ impl Library {
         let comment = format!("Audius · {} · {}", t.license.as_deref().unwrap_or("All rights reserved"), t.url);
         let c = self.conn.lock();
         c.execute(
-            "INSERT INTO tracks(path, mtime, title, artist, album, genre, comment, duration, status)
-             VALUES (?1, 0, ?2, ?3, 'Audius', ?4, ?5, ?6, 'pending')
+            "INSERT INTO tracks(path, mtime, title, artist, album, genre, comment, duration, status, added)
+             VALUES (?1, 0, ?2, ?3, 'Audius', ?4, ?5, ?6, 'pending', CAST(strftime('%s','now') AS INTEGER))
              ON CONFLICT(path) DO NOTHING",
             params![path, t.title, t.artist, t.genre, comment, t.duration],
         )?;

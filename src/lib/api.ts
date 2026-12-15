@@ -232,6 +232,8 @@ export type Track = {
   plays?: number;
   /** unix seconds */
   last_played?: number | null;
+  /** when it joined the library (unix seconds; unknown for older songs) */
+  added?: number | null;
 };
 
 export type SmartRules = {

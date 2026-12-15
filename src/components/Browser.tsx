@@ -122,6 +122,7 @@ function wordMatches(w: string, t: Track, hay: string, dupes: Set<string>): bool
   if (w === "is:unrated") return !t.rating;
   if (w === "is:failed") return t.status === "error";
   if (w === "is:fresh") return !t.plays;
+  if (w === "is:new") return !!t.added && Date.now() / 1000 - t.added < 14 * 86400;
   const exact = /^key:(\d{1,2}[ab])$/.exec(w);
   if (exact) return t.camelot?.toLowerCase() === exact[1];
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
@@ -828,7 +829,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nartist:\"Name\"  by that artist\nis:fresh  never played · is:unrated · is:failed"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A · key:8A  just 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nartist:\"Name\"  by that artist\nis:new  added in the last 2 weeks · is:fresh  never played\nis:unrated · is:failed"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {

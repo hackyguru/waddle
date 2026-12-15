@@ -89,6 +89,7 @@ const ACTIONS: Action[] = [
     icon: "copy",
     run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:dupe" })),
   },
+  { id: "new", label: "Songs added lately", icon: "plus", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:new" })) },
   { id: "fresh", label: "Songs you've never played", icon: "sparkles", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:fresh" })) },
   { id: "unrated", label: "Songs without a rating", icon: "star", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:unrated" })) },
   { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
