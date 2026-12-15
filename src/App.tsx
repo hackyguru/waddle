@@ -375,8 +375,8 @@ function Toast() {
   const action = useStore((s) => s.toastAction);
   if (!t) return null;
   return (
-    <div className="toast">
-      {t}
+    <div className="toast" key={t}>
+      <span className="toast-text">{t}</span>
       {action && (
         <button
           className="toast-action"
