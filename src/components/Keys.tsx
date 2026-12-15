@@ -30,6 +30,7 @@ export const SHORTCUTS: [string, [string, string][]][] = [
       ["⇧1 ⇧2", "Load it on deck 1 / 2"],
       ["Q", "Add it to the AI Queue"],
       ["⌫", "Remove it from the list"],
+      ["⌘A  ⇧↑↓", "Select all / more"],
       ["1–5", "Rate it (0 clears)"],
       ["⌘F  /", "Search the library"],
       ["H", "Hide / show the library"],

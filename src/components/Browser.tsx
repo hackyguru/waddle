@@ -582,6 +582,7 @@ export function Browser() {
     const when = new Date(Date.now() + secs * 1000);
     return `Around ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   };
+  const headRow = useRef(0);
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
   const [tapFor, setTapFor] = useState<{ t: Track; x: number; y: number } | null>(null);
   const hlWords = useMemo(() => plainWords(search), [search]);
@@ -616,13 +617,20 @@ export function Browser() {
   // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (e.defaultPrevented || (e.metaKey && e.code !== "KeyA") || e.ctrlKey || e.altKey || e.isComposing) return;
       const body = bodyRef.current;
       if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
       const el = e.target as HTMLElement | null;
       const inSearch = !!el?.classList?.contains("search");
       // sliders, checkboxes and text fields keep their own keys (the library search box shares)
       if (!inSearch && (typing(el) || el?.tagName === "INPUT")) return;
+      // ⌘A: every song in the list (in the search box it selects the text, as usual)
+      if (e.metaKey) {
+        if (inSearch) return;
+        e.preventDefault();
+        setMulti([...new Set(rows.map((r) => r.id))]);
+        return;
+      }
       const cur =
         selected == null ? -1 : rows[selRow.current]?.id === selected ? selRow.current : rows.findIndex((r) => r.id === selected);
       // 1–5 rate the selected song, 0 clears it
@@ -678,6 +686,18 @@ export function Browser() {
         return;
       }
       e.preventDefault();
+      // ⇧↑ ⇧↓ grow / shrink a selection from the selected song
+      if (e.shiftKey && cur >= 0) {
+        const from = multi.length ? headRow.current : cur;
+        const head = Math.max(0, Math.min(rows.length - 1, from + (e.key === "ArrowDown" ? 1 : -1)));
+        headRow.current = head;
+        const [lo, hi] = cur < head ? [cur, head] : [head, cur];
+        setMulti(lo === hi ? [] : rows.slice(lo, hi + 1).map((r) => r.id));
+        const top = head * rowH();
+        if (top < body.scrollTop) body.scrollTop = top;
+        else if (top + rowH() > body.scrollTop + body.clientHeight) body.scrollTop = top + rowH() - body.clientHeight;
+        return;
+      }
       const next = Math.max(0, Math.min(rows.length - 1, cur < 0 ? 0 : cur + (e.key === "ArrowDown" ? 1 : -1)));
       setSelected(rows[next].id);
       selRow.current = next;
