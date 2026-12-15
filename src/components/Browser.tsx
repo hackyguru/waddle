@@ -95,12 +95,18 @@ function plainWords(search: string): string[] {
   return search
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*)$/.test(w));
+    .filter((w) => w && !w.startsWith("-") && !/^(\d{2,3}(-\d{2,3})?|~\d{1,2}[ab]|[1-5]\*|is:\w+)$/.test(w));
 }
 
-function wordMatches(w: string, t: Track, hay: string): boolean {
+/** Same song twice in the library: same title and artist, whatever the file. */
+const songKey = (t: Track) => `${t.title.trim().toLowerCase()}\u0000${t.artist.trim().toLowerCase()}`;
+
+function wordMatches(w: string, t: Track, hay: string, dupes: Set<string>): boolean {
   // "-remix": leave those out
-  if (w.length > 1 && w.startsWith("-")) return !wordMatches(w.slice(1), t, hay);
+  if (w.length > 1 && w.startsWith("-")) return !wordMatches(w.slice(1), t, hay, dupes);
+  if (w === "is:dupe") return dupes.has(songKey(t));
+  if (w === "is:unrated") return !t.rating;
+  if (w === "is:failed") return t.status === "error";
   const range = /^(\d{2,3})-(\d{2,3})$/.exec(w);
   if (range && t.bpm) {
     const [lo, hi] = [Number(range[1]), Number(range[2])].sort((a, b) => a - b);
@@ -477,9 +483,19 @@ export function Browser() {
     if (view === "collection") list = list.filter(([t]) => !stemPart(t));
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
+      const dupes = new Set<string>();
+      if (words.some((w) => w.endsWith("is:dupe"))) {
+        const seen = new Set<string>();
+        for (const t of tracks) {
+          if (stemPart(t)) continue;
+          const k = songKey(t);
+          if (seen.has(k)) dupes.add(k);
+          seen.add(k);
+        }
+      }
       list = list.filter(([t]) => {
         const hay = `${t.title} ${t.artist} ${t.album} ${t.genre} ${t.camelot ?? ""} ${t.path}`.toLowerCase();
-        return words.every((w) => wordMatches(w, t, hay));
+        return words.every((w) => wordMatches(w, t, hay, dupes));
       });
     }
     if (hidePlayed && view !== "history") list = list.filter(([t]) => !played.has(t.id));
@@ -731,7 +747,7 @@ export function Browser() {
           data-ai="search"
           className="search"
           placeholder="Search title, artist, genre, key, folder…"
-          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more\n-remix  leave out remixes"}
+          title={"Search title, artist, genre, key or folder\n170-175  BPM range\n174  about 174 BPM\n~8A  keys that mix with 8A\n4*  rated 4 stars or more\n-remix  leave out remixes\nis:dupe  the same song twice\nis:unrated · is:failed"}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {

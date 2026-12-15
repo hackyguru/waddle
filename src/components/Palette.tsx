@@ -83,6 +83,13 @@ const ACTIONS: Action[] = [
     icon: "sliders",
     run: () => useLayout.setState((s) => ({ compact: !s.compact })),
   },
+  {
+    id: "dupes",
+    label: "Find duplicate songs",
+    icon: "copy",
+    run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:dupe" })),
+  },
+  { id: "unrated", label: "Songs without a rating", icon: "star", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:unrated" })) },
   { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
 ];
