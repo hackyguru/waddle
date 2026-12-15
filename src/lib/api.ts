@@ -209,21 +209,38 @@ export type UiState = {
   recording_video?: boolean;
   /** a video being rendered: progress 0..1 */
   video_render?: number | null;
-  /** going live on Logos radio */
-  radio?: {
-    available: boolean;
-    phase: "none" | "setup" | "ready" | "starting" | "connecting" | "live" | "stopping";
-    progress: number;
-    /** bytes */
-    download: number;
-    name: string;
-    public: boolean;
-    fingerprint: string | null;
-    secs: number;
-    error: string | null;
-  };
+  /** going live: on Logos radio, and on a streaming platform */
+  radio?: RadioStatus;
+  stream?: StreamStatus;
   /** the DJ is mixing this track in by hand; the autopilot follows */
   following?: string | null;
+};
+
+export type RadioStatus = {
+  available: boolean;
+  phase: "none" | "setup" | "ready" | "starting" | "connecting" | "live" | "stopping";
+  step: "sound" | "tor" | "join" | "announce";
+  progress: number;
+  /** bytes */
+  download: number;
+  name: string;
+  public: boolean;
+  fingerprint: string | null;
+  secs: number;
+  error: string | null;
+};
+
+export type Platform = "twitch" | "youtube" | "kick" | "mixcloud" | "icecast" | "custom";
+export type StreamStatus = {
+  available: boolean;
+  phase: "none" | "setup" | "ready" | "connecting" | "live" | "reconnecting" | "stopping";
+  progress: number;
+  download: number;
+  platform: Platform | null;
+  secs: number;
+  error: string | null;
+  /** platforms with a remembered key: [server, station name] */
+  saved: Partial<Record<Platform, [string, string]>>;
 };
 
 export type Track = {
@@ -497,6 +514,11 @@ export const api = {
   radioStart: (name: string, password?: string) => invoke<void>("radio_start", { name, password: password ?? null }),
   radioStop: () => invoke<void>("radio_stop"),
   radioRemove: () => invoke<void>("radio_remove"),
+  streamSetup: () => invoke<void>("stream_setup"),
+  /** an empty key means the remembered one */
+  streamStart: (platform: Platform, target: { server: string; key: string; name: string }) => invoke<void>("stream_start", { platform, target }),
+  streamStop: () => invoke<void>("stream_stop"),
+  streamForget: (platform: Platform) => invoke<void>("stream_forget", { platform }),
   cancelVideo: () => invoke<void>("cancel_video"),
   quickTransition: (style?: string, at?: { deck: number; bar: number }) =>
     invoke<string>("quick_transition", { style: style ?? null, deck: at?.deck ?? null, atBar: at?.bar ?? null }),

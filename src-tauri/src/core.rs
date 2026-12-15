@@ -325,6 +325,8 @@ pub struct Core {
     pub sampler: Mutex<Vec<Option<crate::sampler::Slot>>>,
     /// Going live on Logos radio (optional, set up on request).
     pub radio: Arc<crate::radio::Radio>,
+    /// Going live on Twitch, YouTube, Icecast… (optional, set up on request).
+    pub stream: Arc<crate::stream::Stream>,
 }
 
 #[derive(Serialize, Clone)]
@@ -359,6 +361,7 @@ pub struct UiState {
     /// A video being rendered: progress 0..1.
     pub video_render: Option<f64>,
     pub radio: crate::radio::Status,
+    pub stream: crate::stream::Status,
     /// The DJ is mixing this track in by hand; the autopilot follows.
     pub following: Option<String>,
 }
@@ -438,6 +441,7 @@ impl Core {
             recording_video: self.video.lock().is_some(),
             video_render: self.video_job.lock().as_ref().map(|(j, _)| j.progress()),
             radio: self.radio.status(),
+            stream: self.stream.status(),
             following: following.map(|id| self.track_name(id)),
         }
     }

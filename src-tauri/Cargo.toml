@@ -3,6 +3,7 @@ name = "djpenguin"
 version = "0.1.0"
 description = "AI DJ — your Claude mixes the set"
 edition = "2021"
+license = "AGPL-3.0-only"
 
 [lib]
 name = "djpenguin_lib"
@@ -32,6 +33,7 @@ midir = "0.10"
 ureq = { version = "2", features = ["json"] }
 signalsmith-stretch = "0.1.3"
 sha2 = "0.11"
+libc = "0.2"
 
 [profile.dev.package."*"]
 opt-level = 3

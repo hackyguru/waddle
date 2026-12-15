@@ -7,6 +7,7 @@ import { toggleAI, useLayout } from "../lib/layout";
 import { quickTransition } from "./Mixer";
 import { useSamplerOpen } from "./Sampler";
 import { useKeysHelp } from "./Keys";
+import { useWelcome } from "./Welcome";
 import { Hl, Icon, IconName } from "./ui";
 import { tracklist } from "../lib/tracklist";
 
@@ -93,6 +94,7 @@ const ACTIONS: Action[] = [
   { id: "new", label: "Songs added lately", icon: "plus", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:new" })) },
   { id: "fresh", label: "Songs you've never played", icon: "sparkles", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:fresh" })) },
   { id: "unrated", label: "Songs without a rating", icon: "star", run: () => (useLayout.setState({ lib: true }), useStore.setState({ view: "collection", search: "is:unrated" })) },
+  { id: "tour", label: "Welcome tour", icon: "sparkles", run: () => useWelcome.setState({ open: true }) },
   { id: "keys", label: "Keyboard shortcuts", icon: "sliders", keys: "?", run: () => useKeysHelp.setState({ open: true }) },
   { id: "prefs", label: "Preferences", icon: "settings", keys: "⌘,", run: () => st().setShowPrefs(true) },
 ];

@@ -12,6 +12,7 @@ pub mod decode;
 pub mod engine;
 pub mod fx;
 pub mod radio;
+pub mod stream;
 pub mod recorder;
 pub mod viz;
 pub mod sampler;
@@ -605,6 +606,28 @@ fn radio_remove(core: CoreState) -> Result<(), String> {
     core.radio.remove().map_err(err)
 }
 
+/// Twitch, YouTube, Icecast…: download the encoder (once).
+#[tauri::command]
+fn stream_setup(core: CoreState) -> Result<(), String> {
+    core.stream.setup().map_err(err)
+}
+
+/// Go live on a platform. An empty key means the remembered one.
+#[tauri::command]
+fn stream_start(core: CoreState, platform: stream::Platform, target: stream::Target) -> Result<(), String> {
+    core.stream.start(platform, target).map_err(err)
+}
+
+#[tauri::command]
+fn stream_stop(core: CoreState) {
+    core.stream.stop();
+}
+
+#[tauri::command]
+fn stream_forget(core: CoreState, platform: stream::Platform) -> Result<(), String> {
+    core.stream.forget(platform).map_err(err)
+}
+
 #[tauri::command]
 async fn record_video(core: CoreState<'_>, on: bool) -> Result<String, String> {
     let core = core.inner().clone();
@@ -987,7 +1010,7 @@ pub fn run() {
                 radio::Radio::new(
                     data_dir.join("radio"),
                     radio::Hooks {
-                        tap: Box::new(move |t| tap.send(Cmd::Broadcast(t))),
+                        tap: Box::new(move |t| tap.send(Cmd::Broadcast(engine::CAST_RADIO, t))),
                         sample_rate: Box::new(move || sr.status().sample_rate),
                         // the louder deck is the one people hear
                         now_playing: Box::new(move || {
@@ -995,6 +1018,25 @@ pub fn run() {
                             let d = st.decks.iter().filter(|d| d.playing && d.level > 0.01).max_by(|a, b| a.level.total_cmp(&b.level))?;
                             let t = tracks.track(d.track_id?)?;
                             Some(if t.artist.is_empty() { t.title } else { format!("{} – {}", t.artist, t.title) })
+                        }),
+                        log: Box::new(|k, m| stems::log(k, m)),
+                    },
+                )
+            };
+            let stream = {
+                let (tap, sr, now) = (engine.clone(), engine.clone(), engine.clone());
+                let tracks = lib.clone();
+                stream::Stream::new(
+                    data_dir.join("stream"),
+                    stream::Hooks {
+                        tap: Box::new(move |t| tap.send(Cmd::Broadcast(engine::CAST_STREAM, t))),
+                        sample_rate: Box::new(move || sr.status().sample_rate),
+                        on_air: Arc::new(move || {
+                            let st = now.status();
+                            let w = [0, 1].map(|i| if st.decks[i].playing { st.decks[i].level } else { 0.0 });
+                            let louder = &st.decks[(w[1] > w[0]) as usize];
+                            let track = louder.track_id.filter(|_| w[0].max(w[1]) > 0.01).and_then(|id| tracks.track(id));
+                            stream::OnAir { balance: if w[0] + w[1] > 0.01 { w[1] / (w[0] + w[1]) } else { 0.5 }, song: track.map(|t| (t.title, t.artist)) }
                         }),
                         log: Box::new(|k, m| stems::log(k, m)),
                     },
@@ -1019,6 +1061,7 @@ pub fn run() {
                 video_job: Mutex::new(None),
                 sampler: Mutex::new(Vec::new()),
                 radio,
+                stream,
                 cue_preview: Mutex::new([false; 2]),
                 audio_before_controller: Mutex::new(None),
                 auto_audio_device: Mutex::new(None),
@@ -1090,6 +1133,10 @@ pub fn run() {
             radio_start,
             radio_stop,
             radio_remove,
+            stream_setup,
+            stream_start,
+            stream_stop,
+            stream_forget,
             get_playlists,
             playlist_create,
             playlist_update,

@@ -127,6 +127,47 @@ extern "C" {
     ) -> i32;
 }
 
+#[cfg(target_os = "macos")]
+extern "C" {
+    fn waddle_viz_live_new(width: i32, height: i32, fps: i32, sr: i32) -> *mut std::ffi::c_void;
+    fn waddle_viz_live_frame(h: *mut std::ffi::c_void, pcm: *const f32, frames: i32, balance: f32, title: *const std::os::raw::c_char, artist: *const std::os::raw::c_char, out: *mut u8);
+    fn waddle_viz_live_free(h: *mut std::ffi::c_void);
+}
+
+/// The visualizer drawn live, frame by frame (for streaming).
+#[cfg(target_os = "macos")]
+pub struct Live {
+    h: *mut std::ffi::c_void,
+    out: Vec<u8>,
+}
+
+// used by one thread at a time (it has no thread affinity)
+#[cfg(target_os = "macos")]
+unsafe impl Send for Live {}
+
+#[cfg(target_os = "macos")]
+impl Live {
+    pub fn new(width: usize, height: usize, fps: usize, sr: u32) -> Live {
+        Live { h: unsafe { waddle_viz_live_new(width as i32, height as i32, fps as i32, sr as i32) }, out: vec![0; width * height * 4] }
+    }
+
+    /// The next frame (BGRA). pcm: interleaved stereo around this moment.
+    pub fn frame(&mut self, pcm: &[f32], balance: f32, song: Option<&(String, String)>) -> &[u8] {
+        let c = |s: &str| std::ffi::CString::new(s.replace('\0', "")).unwrap_or_default();
+        let song = song.map(|(t, a)| (c(t), c(a)));
+        let (t, a) = song.as_ref().map_or((std::ptr::null(), std::ptr::null()), |(t, a)| (t.as_ptr(), a.as_ptr()));
+        unsafe { waddle_viz_live_frame(self.h, pcm.as_ptr(), (pcm.len() / 2) as i32, balance, t, a, self.out.as_mut_ptr()) };
+        &self.out
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Live {
+    fn drop(&mut self) {
+        unsafe { waddle_viz_live_free(self.h) }
+    }
+}
+
 /// Render `wav` to `out`. cues: (seconds, title, artist). Blocks for a while (~¼ of the mix's length).
 #[cfg(target_os = "macos")]
 pub fn render(wav: &Path, out: &Path, samples: &[Sample], cues: &[(f64, String, String)], job: &Job) -> Result<()> {

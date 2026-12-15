@@ -10,7 +10,7 @@ use std::io::{BufRead, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -25,11 +25,11 @@ use crate::recorder::RecTap;
 /// Booth and logosctl have a build for this Mac (Apple silicon only).
 pub const AVAILABLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
 
-struct Asset {
-    file: &'static str,
-    url: &'static str,
-    size: u64,
-    sha256: &'static str,
+pub(crate) struct Asset {
+    pub file: &'static str,
+    pub url: &'static str,
+    pub size: u64,
+    pub sha256: &'static str,
 }
 
 const RUNTIME: &str = "logosctl-aarch64-macos";
@@ -82,15 +82,21 @@ const ASSETS: &[Asset] = &[
 /// Bump when ASSETS change: an older setup is then made again (the station's identity is kept).
 const SETUP_VERSION: &str = "1";
 
-/// Away from Booth's usual ports, so a Basecamp on this Mac can be on air too.
-const PORTS: &[(&str, &str)] = &[
-    ("RADIO_RTMP_PORT", "19350"),
-    ("RADIO_WHIP_PORT", "18889"),
-    ("RADIO_SRT_PORT", "18890"),
-    ("RADIO_HLS_PORT", "18888"),
-    ("RADIO_API_PORT", "19997"),
-    ("RADIO_WEBRTC_UDP_PORT", "18189"),
-];
+/// Away from Booth's usual ports, so a Basecamp on this Mac can be on air too; moved further up
+/// when something else has them (Booth can't say so: the station would just stay silent).
+const TCP_PORTS: &[(&str, u16)] = &[("RADIO_RTMP_PORT", 19350), ("RADIO_WHIP_PORT", 18889), ("RADIO_HLS_PORT", 18888), ("RADIO_API_PORT", 19997)];
+const UDP_PORTS: &[(&str, u16)] = &[("RADIO_SRT_PORT", 18890), ("RADIO_WEBRTC_UDP_PORT", 18189)];
+
+/// How far to move the ports so that all of them are free.
+fn free_ports() -> u16 {
+    (0..20)
+        .map(|i| i * 20)
+        .find(|o| {
+            TCP_PORTS.iter().all(|(_, p)| std::net::TcpListener::bind(("::", p + o)).is_ok()) && UDP_PORTS.iter().all(|(_, p)| std::net::UdpSocket::bind(("::", p + o)).is_ok())
+        })
+        .unwrap_or(0)
+}
+
 /// Booth's advice for listeners over Tor: 160k stutters, 96k is the safest.
 const BITRATE: &str = "96k";
 
@@ -112,10 +118,25 @@ pub enum Phase {
     Stopping,
 }
 
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    /// Booth doesn't have our sound yet.
+    #[default]
+    Sound,
+    Tor,
+    /// The network registers the station (once; minutes, sometimes more than ten).
+    Join,
+    /// Registered; the first announce is on its way.
+    Announce,
+}
+
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Status {
     pub available: bool,
     pub phase: Phase,
+    /// Connecting: what it's waiting for.
+    pub step: Step,
     /// Setup: 0..1.
     pub progress: f32,
     /// Download size in bytes.
@@ -153,6 +174,8 @@ pub struct Radio {
     started: Mutex<Option<Instant>>,
     /// Stop what's running (a setup, or the broadcast).
     cancel: AtomicBool,
+    /// Added to the port numbers.
+    ports: AtomicU16,
 }
 
 impl Radio {
@@ -163,6 +186,7 @@ impl Radio {
             status: Mutex::new(Status { available: AVAILABLE, download: ASSETS.iter().map(|a| a.size).sum(), ..Default::default() }),
             started: Mutex::new(None),
             cancel: AtomicBool::new(false),
+            ports: AtomicU16::new(0),
         };
         r.status.lock().phase = r.idle_phase();
         if r.marker().exists() {
@@ -208,6 +232,7 @@ impl Radio {
             s.progress = 0.0;
             s.error = None;
             s.fingerprint = None;
+            s.step = Step::Sound;
         }
         self.cancel.store(false, Ordering::Relaxed);
         let me = self.clone();
@@ -253,7 +278,7 @@ impl Radio {
         let total: u64 = ASSETS.iter().map(|a| a.size).sum();
         let mut before = 0;
         for a in ASSETS {
-            self.download(a, &dl, &|n| self.status.lock().progress = 0.8 * (before + n) as f32 / total as f32)?;
+            download(a, &dl, &|| self.cancelled(), &|n| self.status.lock().progress = 0.8 * (before + n) as f32 / total as f32)?;
             before += a.size;
         }
         let out = Command::new("/usr/bin/tar").arg("-xzf").arg(dl.join(ASSETS[0].file)).arg("-C").arg(&self.dir).output()?;
@@ -282,73 +307,14 @@ impl Radio {
         Ok(())
     }
 
-    /// Fetch one file (carrying on where a cancelled download stopped) and check it.
-    fn download(&self, a: &Asset, dl: &Path, progress: &dyn Fn(u64)) -> Result<()> {
-        let path = dl.join(a.file);
-        if path.exists() {
-            progress(a.size);
-            return Ok(()); // checked before it got this name
-        }
-        let part = dl.join(format!("{}.part", a.file));
-        let mut have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        if have >= a.size {
-            let _ = std::fs::remove_file(&part);
-            have = 0;
-        }
-        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(30)).build();
-        let mut req = agent.get(a.url);
-        if have > 0 {
-            req = req.set("Range", &format!("bytes={have}-"));
-        }
-        let resp = req.call().map_err(|e| anyhow!("couldn't download {}: {e}", a.file))?;
-        let mut sum = Sha256::new();
-        let mut f = if have > 0 && resp.status() == 206 {
-            let mut old = std::fs::File::open(&part)?;
-            let mut buf = vec![0u8; 1 << 17];
-            loop {
-                match old.read(&mut buf)? {
-                    0 => break,
-                    n => sum.update(&buf[..n]),
-                }
-            }
-            std::fs::OpenOptions::new().append(true).open(&part)?
-        } else {
-            have = 0;
-            std::fs::File::create(&part)?
-        };
-        let mut body = resp.into_reader().take(a.size + 1);
-        let mut buf = vec![0u8; 1 << 17];
-        loop {
-            if self.cancelled() {
-                bail!("cancelled");
-            }
-            let n = body.read(&mut buf).with_context(|| format!("the download of {} was interrupted", a.file))?;
-            if n == 0 {
-                break;
-            }
-            f.write_all(&buf[..n])?;
-            sum.update(&buf[..n]);
-            have += n as u64;
-            progress(have.min(a.size));
-        }
-        if have < a.size {
-            bail!("the download of {} was interrupted", a.file); // kept: the next try carries on
-        }
-        if hex(&sum.finalize()) != a.sha256 {
-            let _ = std::fs::remove_file(&part);
-            bail!("{} isn't the file we expected (wrong checksum)", a.file);
-        }
-        std::fs::rename(&part, &path)?;
-        Ok(())
-    }
-
     // ------------------------------------------------------------ the Logos daemon
 
     fn command(&self) -> Command {
         let mut c = Command::new(self.ctl());
         let home = self.dir.join("home");
         c.env("LOGOSCTL_CONFIG_DIR", self.dir.join("session")).env("HOME", &home).env("CFFIXED_USER_HOME", &home);
-        c.envs(PORTS.iter().copied()).current_dir(&self.dir).stdin(Stdio::null());
+        let off = self.ports.load(Ordering::Relaxed);
+        c.envs(TCP_PORTS.iter().chain(UDP_PORTS).map(|(k, p)| (k, (p + off).to_string()))).current_dir(&self.dir).stdin(Stdio::null());
         c
     }
 
@@ -396,6 +362,7 @@ impl Radio {
     fn start_daemon(&self) -> Result<()> {
         std::fs::write(self.marker(), "")?;
         let _ = self.run(&["daemon", "stop"], 20); // normally "not running"
+        self.ports.store(free_ports(), Ordering::Relaxed);
         self.run(&["daemon", "start", "--detach"], 120).context("couldn't start Logos")?;
         Ok(())
     }
@@ -508,6 +475,8 @@ impl Radio {
         let mut enc: Option<Encoder> = None;
         let mut announced: Option<Announced> = None;
         let mut fails = 0;
+        let mut silent_since = Instant::now();
+        let mut member = false;
         let mut heard: Option<String> = None; // seen on the last round
         let mut told: Option<String> = None;
         while !self.cancelled() {
@@ -533,7 +502,17 @@ impl Radio {
                 Ok(s) if s["state"] == "idle" => bail!("Booth stopped the stream"),
                 Ok(s) => {
                     fails = 0;
-                    let up = s["state"] == "live" && s["onionReady"] == true;
+                    let sound = s["state"] == "live";
+                    if sound {
+                        silent_since = Instant::now();
+                    } else if silent_since.elapsed() > Duration::from_secs(45) {
+                        bail!("Booth isn't getting the sound");
+                    }
+                    let up = sound && s["onionReady"] == true;
+                    if up && !listed && !member {
+                        member = self.is_member();
+                    }
+                    self.status.lock().step = if !sound { Step::Sound } else if !up { Step::Tor } else if !member { Step::Join } else { Step::Announce };
                     if up && listed {
                         let mut t = self.started.lock();
                         if t.is_none() {
@@ -563,9 +542,77 @@ impl Radio {
         Ok(())
     }
 
+    /// The network has registered us (needed to announce the station).
+    fn is_member(&self) -> bool {
+        let reg = self.call("delivery_module", "rlnState", None, 10).ok().and_then(|v| Some(v.pointer("/value/registryId")?.as_str()?.to_string()));
+        let Some(reg) = reg else { return false };
+        self.call("rln_module", "get_memberships", Some(reg), 10)
+            .is_ok_and(|v| v["memberships"].as_array().is_some_and(|m| m.iter().any(|m| m["state"] == "active")))
+    }
+
     fn ffmpeg(&self) -> PathBuf {
         self.dir.join("session/modules/radio_module/bin/ffmpeg")
     }
+}
+
+/// Fetch one file (carrying on where a cancelled download stopped) and check it.
+pub(crate) fn download(a: &Asset, dl: &Path, cancelled: &dyn Fn() -> bool, progress: &dyn Fn(u64)) -> Result<()> {
+    let path = dl.join(a.file);
+    if path.exists() {
+        progress(a.size);
+        return Ok(()); // checked before it got this name
+    }
+    let part = dl.join(format!("{}.part", a.file));
+    let mut have = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    if have >= a.size {
+        let _ = std::fs::remove_file(&part);
+        have = 0;
+    }
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(30)).build();
+    let mut req = agent.get(a.url);
+    if have > 0 {
+        req = req.set("Range", &format!("bytes={have}-"));
+    }
+    let resp = req.call().map_err(|e| anyhow!("couldn't download {}: {e}", a.file))?;
+    let mut sum = Sha256::new();
+    let mut f = if have > 0 && resp.status() == 206 {
+        let mut old = std::fs::File::open(&part)?;
+        let mut buf = vec![0u8; 1 << 17];
+        loop {
+            match old.read(&mut buf)? {
+                0 => break,
+                n => sum.update(&buf[..n]),
+            }
+        }
+        std::fs::OpenOptions::new().append(true).open(&part)?
+    } else {
+        have = 0;
+        std::fs::File::create(&part)?
+    };
+    let mut body = resp.into_reader().take(a.size + 1);
+    let mut buf = vec![0u8; 1 << 17];
+    loop {
+        if cancelled() {
+            bail!("cancelled");
+        }
+        let n = body.read(&mut buf).with_context(|| format!("the download of {} was interrupted", a.file))?;
+        if n == 0 {
+            break;
+        }
+        f.write_all(&buf[..n])?;
+        sum.update(&buf[..n]);
+        have += n as u64;
+        progress(have.min(a.size));
+    }
+    if have < a.size {
+        bail!("the download of {} was interrupted", a.file); // kept: the next try carries on
+    }
+    if hex(&sum.finalize()) != a.sha256 {
+        let _ = std::fs::remove_file(&part);
+        bail!("{} isn't the file we expected (wrong checksum)", a.file);
+    }
+    std::fs::rename(&part, &path)?;
+    Ok(())
 }
 
 /// The module's own answer inside logosctl's: usually JSON in a string.
@@ -675,11 +722,11 @@ impl Drop for Encoder {
     }
 }
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn to_s16(x: &[f32], out: &mut Vec<u8>) {
+pub(crate) fn to_s16(x: &[f32], out: &mut Vec<u8>) {
     out.clear();
     for v in x {
         out.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
@@ -714,6 +761,14 @@ mod tests {
             assert!(!announce_confirmed(&format!(r#"{{"event":"{e}","module":"delivery_module"}}"#)));
         }
         assert!(!announce_confirmed("not json"));
+    }
+
+    #[test]
+    fn avoids_taken_ports() {
+        let o = free_ports();
+        let held = std::net::TcpListener::bind(("::", TCP_PORTS[0].1 + o)).unwrap();
+        assert!(free_ports() > o);
+        drop(held);
     }
 
     #[test]

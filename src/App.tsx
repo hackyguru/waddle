@@ -11,7 +11,8 @@ import { Mixer, MixPointMenu } from "./components/Mixer";
 import { Browser, Sidebar } from "./components/Browser";
 import { AudiusBrowser } from "./components/AudiusBrowser";
 import { AIPanel } from "./components/AIPanel";
-import { RadioButton } from "./components/Radio";
+import { LiveButton } from "./components/Live";
+import { Welcome } from "./components/Welcome";
 import { Preferences } from "./components/Preferences";
 import { Icon, Popover, pressable } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
@@ -295,7 +296,7 @@ function TopBar() {
         Sampler
       </button>
       <RecButton />
-      <RadioButton />
+      <LiveButton />
       <WavesToggle />
       <div className="top-right">
         <ControllerChip />
@@ -694,6 +695,7 @@ export default function App() {
         {docked && <AIPanel />}
       </div>
       <ConnectModal />
+      <Welcome />
       <Preferences />
       <SegmentPicker />
       <DragGhost />

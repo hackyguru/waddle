@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
 import { useLayout, ZOOMS } from "../lib/layout";
+import { useWelcome } from "./Welcome";
 import { Icon, pressable, type IconName } from "./ui";
 import { api, ControllerStatus, DeviceInfo, importFolderDialog, importMusic, MidiAction, nSongs, Settings, stemPart, toast, useStore } from "../lib/api";
 
@@ -524,7 +525,14 @@ function About() {
           <span>Source</span>
           <b className="select">github.com/hackyguru/waddle</b>
         </div>
+        <div>
+          <span>License</span>
+          <b>AGPL-3.0, no warranty</b>
+        </div>
       </div>
+      <button className="btn" onClick={() => (useStore.getState().setShowPrefs(false), useWelcome.setState({ open: true }))}>
+        Welcome tour
+      </button>
     </div>
   );
 }

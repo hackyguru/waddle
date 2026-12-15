@@ -205,18 +205,32 @@ When the AI (or autopilot) blends two songs, the incoming song starts so that it
 
 **REC** in the top bar records what's playing on the master to a WAV file in *Music › Waddle › Recordings*. Click it again to stop and save, then use *Show in Finder*. The AI can start and stop it too ("record this set").
 
-## Going live on Logos radio — LIVE
+## Going live — LIVE
 
-**LIVE** in the top bar puts the master output on air as a station in [Booth](https://github.com/xAlisher/booth-basecamp), the radio for Logos Basecamp. People listen in Basecamp's Receiver module.
+**LIVE** in the top bar streams the master output. Pick where:
 
-- **Optional.** Nothing is downloaded until you press *Download*: about 635 MB, 800 MB on disk, once. It fetches the headless Logos runtime (`logosctl`), Booth's radio module and the modules it needs, each checked against a pinned checksum. The bin icon removes it all.
+| | What goes out | What you need |
+|---|---|---|
+| **Logos radio** | sound, over Tor | nothing: name a station |
+| **Mixcloud, Twitch, YouTube** | sound and the live visualizer (720p) | your stream key |
+| **Kick** | same | stream URL and key, from your Kick dashboard |
+| **Icecast** (also AzuraCast) | sound (MP3) and song titles | server, mount and source password |
+| **Other (RTMP)** | sound and the live visualizer | any `rtmp://` or `rtmps://` address |
+
+Logos radio and one platform can run at the same time. Only stream music you have the rights to; each platform has its own rules for DJ sets.
+
+**Platforms** (`src-tauri/src/stream.rs`) need an encoder, ffmpeg, downloaded once when you ask for it (19 MB on Apple silicon). Keys are remembered in `stream/platforms.json` in the app's data folder, readable only by your user. If the connection drops, Waddle reconnects.
+
+**Logos radio** (`src-tauri/src/radio.rs`) is a station in [Booth](https://github.com/xAlisher/booth-basecamp), heard in the Receiver module of Logos Basecamp.
+
+- The download is about 635 MB, 800 MB on disk, once: the headless Logos runtime (`logosctl`), Booth's radio module and the modules it needs, each checked against a pinned checksum.
 - **Public** stations are in the directory that every Receiver shows. **Private** ones need the station's name and password.
-- The stream goes over Tor, so listeners don't see your IP address. The title of the song on air is sent along.
-- The first time takes a few minutes: the Logos network has to accept the station before it can be announced. The button turns red when you're on air.
+- Listeners don't see your IP address. The title of the song on air is sent along.
+- The first time, the Logos network has to register the station. That took between 3 and 12 minutes when we tried it.
 - The three words shown while you're live identify your station. Names can be copied, those can't.
-- Apple silicon only. Waddle keeps its own copy, apart from any Basecamp on the same Mac (`src-tauri/src/radio.rs`).
+- Apple silicon only. Waddle keeps its own copy, apart from any Basecamp on the same Mac.
 
-Testing it for real (a private station with a test sound): `WADDLE_RADIO_DIR=/some/dir cargo test --lib radio::tests::goes_live -- --ignored --nocapture`
+Testing for real: `radio::tests::goes_live` and `stream::tests::streams` (ignored by default; see the comments above them).
 
 ## Beat grid — click the BPM on a deck
 
@@ -321,3 +335,9 @@ How it works:
 The AI has the same controls: `deck_queue_add` with `now`, and `deck_skip`.
 
 Each song row has **Deck 1 · Deck 2 · ✂ Part · ⋯**. The ⋯ menu holds the less common actions: AI set next/now, AI queue, the ½×/2× tempo fix, and remove. Each deck has **CUE · PLAY · SYNC**, then **Loop · Vocals · Music · Eject**, then hot cues A–H. Below that, **Up next** lists what plays after the current song.
+
+## License
+
+Waddle is open source under the [GNU AGPL-3.0](LICENSE). If you distribute a modified version, or let people use one over a network, you must share its source under the same license.
+
+Credit is required: keep "Based on Waddle by hackyguru" with a link to this repo, as set out in [NOTICE](NOTICE).

@@ -262,6 +262,49 @@ static void paint(Painter *p, Analyzer *a, const Wav *w, long at, float bal, dou
     CGPathRelease(caps);
 }
 
+static CTFontRef ui_font(CGFloat size, BOOL bold) {
+    CTFontRef f = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, NULL);
+    CTFontRef b = bold ? CTFontCreateCopyWithSymbolicTraits(f, 0, NULL, kCTFontBoldTrait, kCTFontBoldTrait) : NULL;
+    if (!b) return f;
+    CFRelease(f);
+    return b;
+}
+
+static void painter_init(Painter *p, int width, int height) {
+    *p = (Painter){.w = (size_t)width, .h = (size_t)height};
+    p->cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    p->canvas = make_ctx(NULL, p->w, p->h, 0, p->cs);
+    p->tmp = malloc(CGBitmapContextGetBytesPerRow(p->canvas) * p->h);
+    CGContextSetRGBFillColor(p->canvas, 0.035, 0.035, 0.043, 1);
+    CGContextFillRect(p->canvas, CGRectMake(0, 0, p->w, p->h));
+    p->title_font = ui_font(height * 0.046, YES);
+    p->artist_font = ui_font(height * 0.028, NO);
+    p->brand_font = ui_font(height * 0.022, YES);
+}
+
+static void painter_free(Painter *p) {
+    CFRelease(p->title_font);
+    CFRelease(p->artist_font);
+    CFRelease(p->brand_font);
+    CGContextRelease(p->canvas);
+    free(p->tmp);
+    CGColorSpaceRelease(p->cs);
+}
+
+/// The song on air (for `age` seconds already) and the name, kept out of the trails.
+static void overlays(Painter *p, CGContextRef o, float bal, NSString *title, NSString *artist, double age) {
+    CGFloat W = p->w, H = p->h, x0 = W * 0.045;
+    if (title.length || artist.length) {
+        RGB col = mix(DECK_A, DECK_B, bal);
+        CGFloat a = (CGFloat)fmin(1, age / 0.9), rise = (1 - a) * (1 - a) * H * 0.02;
+        CGContextSetRGBFillColor(o, col.r, col.g, col.b, a);
+        CGContextFillRect(o, CGRectMake(x0, H * 0.075 + rise, H * 0.004, H * 0.082));
+        draw_text(o, title, p->title_font, x0 + H * 0.022, H * 0.118 + rise, W * 0.6, a, 1.0);
+        draw_text(o, artist, p->artist_font, x0 + H * 0.022, H * 0.078 + rise, W * 0.6, a * 0.7, 0.85);
+    }
+    draw_text(o, @"W A D D L E", p->brand_font, x0, H * 0.92, W * 0.3, 0.45, 1.0);
+}
+
 static BOOL pump_audio(AVAssetReaderTrackOutput *aout, AVAssetWriterInput *ain, BOOL *done, double *last) {
     CMSampleBufferRef sb = [aout copyNextSampleBuffer];
     if (!sb) {
@@ -355,19 +398,8 @@ int waddle_viz_render(const char *wav_path, const char *out_path, const float *b
         }
         [writer startSessionAtSourceTime:kCMTimeZero];
 
-        Painter p = {.w = (size_t)width, .h = (size_t)height};
-        p.cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        p.canvas = make_ctx(NULL, p.w, p.h, 0, p.cs);
-        p.tmp = malloc(CGBitmapContextGetBytesPerRow(p.canvas) * p.h);
-        CGContextSetRGBFillColor(p.canvas, 0.035, 0.035, 0.043, 1);
-        CGContextFillRect(p.canvas, CGRectMake(0, 0, p.w, p.h));
-        CTFontRef sys = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, height * 0.046, NULL);
-        p.title_font = CTFontCreateCopyWithSymbolicTraits(sys, 0, NULL, kCTFontBoldTrait, kCTFontBoldTrait) ?: (CTFontRef)CFRetain(sys);
-        p.artist_font = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, height * 0.028, NULL);
-        CTFontRef brand0 = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, height * 0.022, NULL);
-        p.brand_font = CTFontCreateCopyWithSymbolicTraits(brand0, 0, NULL, kCTFontBoldTrait, kCTFontBoldTrait) ?: (CTFontRef)CFRetain(brand0);
-        CFRelease(brand0);
-        CFRelease(sys);
+        Painter p;
+        painter_init(&p, width, height);
         NSMutableArray<NSString *> *titles = [NSMutableArray array], *artists = [NSMutableArray array];
         for (int i = 0; i < ncues; i++) {
             [titles addObject:cues[i].title ? @(cues[i].title) : @""];
@@ -415,21 +447,12 @@ int waddle_viz_render(const char *wav_path, const char *out_path, const float *b
                 for (size_t y = 0; y < p.h; y++) memcpy(dst + y * ds, src + y * ss, p.w * 4);
                 CGContextRef o = make_ctx(dst, p.w, p.h, ds, p.cs);
 
-                // overlays (kept out of the trails)
-                RGB col = mix(DECK_A, DECK_B, bal_s);
-                CGFloat W = p.w, H = p.h, x0 = W * 0.045;
                 int ci = -1;
                 for (int i = 0; i < ncues; i++)
                     if (cues[i].t <= t) ci = i;
-                if (ci >= 0) {
-                    double age = t - cues[ci].t;
-                    CGFloat a = (CGFloat)fmin(1, age / 0.9), rise = (1 - a) * (1 - a) * H * 0.02;
-                    CGContextSetRGBFillColor(o, col.r, col.g, col.b, a);
-                    CGContextFillRect(o, CGRectMake(x0, H * 0.075 + rise, H * 0.004, H * 0.082));
-                    draw_text(o, titles[ci], p.title_font, x0 + H * 0.022, H * 0.118 + rise, W * 0.6, a, 1.0);
-                    draw_text(o, artists[ci], p.artist_font, x0 + H * 0.022, H * 0.078 + rise, W * 0.6, a * 0.7, 0.85);
-                }
-                draw_text(o, @"W A D D L E", p.brand_font, x0, H * 0.92, W * 0.3, 0.45, 1.0);
+                overlays(&p, o, bal_s, ci < 0 ? nil : titles[ci], ci < 0 ? nil : artists[ci], ci < 0 ? 0 : t - cues[ci].t);
+                CGFloat W = p.w, H = p.h;
+                RGB col = mix(DECK_A, DECK_B, bal_s);
                 CGContextSetRGBFillColor(o, 1, 1, 1, 0.08);
                 CGContextFillRect(o, CGRectMake(0, 0, W, H * 0.004));
                 CGContextSetRGBFillColor(o, col.r, col.g, col.b, 0.8);
@@ -469,13 +492,73 @@ int waddle_viz_render(const char *wav_path, const char *out_path, const float *b
 
         vDSP_destroy_fftsetup(an->setup);
         free(an);
-        CFRelease(p.title_font);
-        CFRelease(p.artist_font);
-        CFRelease(p.brand_font);
-        CGContextRelease(p.canvas);
-        free(p.tmp);
-        CGColorSpaceRelease(p.cs);
+        painter_free(&p);
         munmap(w.map, w.maplen);
         return rc;
     }
+}
+
+// ---- live: the same picture, frame by frame, for streaming
+
+typedef struct {
+    Painter p;
+    Analyzer a;
+    Wav w;
+    CGContextRef out;
+    float bal;
+    double title_at;
+    long frame;
+    int fps;
+    void *title, *artist; // NSString, retained
+} Live;
+
+void *waddle_viz_live_new(int width, int height, int fps, int sr) {
+    @autoreleasepool {
+        Live *l = calloc(1, sizeof *l);
+        painter_init(&l->p, width, height);
+        analyzer_init(&l->a, sr);
+        l->w.sr = sr;
+        l->fps = fps;
+        return l;
+    }
+}
+
+/// Draw the next frame into `out` (BGRA, width*4 bytes a row). pcm: `frames` stereo frames around
+/// this moment. title/artist: the song on air, NULL for none.
+void waddle_viz_live_frame(void *h, const float *pcm, int frames, float balance, const char *title, const char *artist, uint8_t *out) {
+    @autoreleasepool {
+        Live *l = h;
+        Painter *p = &l->p;
+        double t = (double)l->frame++ / l->fps;
+        l->w.pcm = pcm;
+        l->w.frames = (size_t)frames;
+        l->bal += (balance - l->bal) * 0.06f;
+        analyze(&l->a, &l->w, frames / 2);
+        paint(p, &l->a, &l->w, frames / 2, l->bal, t);
+
+        size_t ss = CGBitmapContextGetBytesPerRow(p->canvas);
+        const uint8_t *src = CGBitmapContextGetData(p->canvas);
+        for (size_t y = 0; y < p->h; y++) memcpy(out + y * p->w * 4, src + y * ss, p->w * 4);
+        NSString *ti = title ? @(title) : nil, *ar = artist ? @(artist) : nil;
+        NSString *ti0 = (__bridge NSString *)l->title, *ar0 = (__bridge NSString *)l->artist;
+        if (!(ti == ti0 || [ti isEqualToString:ti0]) || !(ar == ar0 || [ar isEqualToString:ar0])) {
+            if (l->title) CFRelease(l->title);
+            if (l->artist) CFRelease(l->artist);
+            l->title = ti ? (void *)CFBridgingRetain(ti) : NULL;
+            l->artist = ar ? (void *)CFBridgingRetain(ar) : NULL;
+            l->title_at = t;
+        }
+        CGContextRef o = make_ctx(out, p->w, p->h, p->w * 4, p->cs);
+        overlays(p, o, l->bal, ti, ar, t - l->title_at);
+        CGContextRelease(o);
+    }
+}
+
+void waddle_viz_live_free(void *h) {
+    Live *l = h;
+    if (l->title) CFRelease(l->title);
+    if (l->artist) CFRelease(l->artist);
+    vDSP_destroy_fftsetup(l->a.setup);
+    painter_free(&l->p);
+    free(l);
 }

@@ -989,6 +989,7 @@ dependencies = [
  "cc",
  "cpal",
  "crossbeam-channel",
+ "libc",
  "lofty",
  "midir",
  "parking_lot",
