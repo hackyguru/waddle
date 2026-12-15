@@ -542,6 +542,17 @@ export function Browser() {
         rate(rows[cur].id, Number(digit[1]));
         return;
       }
+      // Q: the selected song(s) go to the AI queue
+      if (e.code === "KeyQ" && !e.shiftKey && !inSearch) {
+        const ids = multi.length ? multi : cur >= 0 ? [rows[cur].id] : [];
+        if (!ids.length || e.repeat) return;
+        e.preventDefault();
+        api
+          .queueAdd(ids)
+          .then(() => toast(ids.length > 1 ? `Added ${ids.length} songs to the AI queue` : `Added ${rows.find((r) => r.id === ids[0])?.title ?? "it"} to the AI queue`))
+          .catch((err) => toast(String(err)));
+        return;
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
       if (e.key === "Enter" && el?.closest?.('button, a, [role="button"], [role="tab"]')) return;
       if (e.key === "Enter") {

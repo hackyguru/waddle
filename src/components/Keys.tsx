@@ -27,6 +27,7 @@ export const SHORTCUTS: [string, [string, string][]][] = [
     [
       ["↑ ↓", "Move through songs"],
       ["⏎", "Load the selected song"],
+      ["Q", "Add it to the AI Queue"],
       ["1–5", "Rate it (0 clears)"],
       ["⌘F", "Search the library"],
       ["H", "Hide / show the library"],
