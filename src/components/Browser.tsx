@@ -8,6 +8,7 @@ import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMus
 import { SmartEditor } from "./Playlists";
 
 const ROW_H = 26;
+const SIDE_ICONS = { collection: "folder", queue: "sparkles", history: "check", audius: "headphones" } as const;
 
 type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "duration" | "rating";
 
@@ -107,7 +108,10 @@ export function Sidebar() {
     <div className="sidebar">
       {items.map(([v, label, n]) => (
         <div key={v} data-ai={`view:${v}`} className={`side-item ${view === v ? "on" : ""}`} onClick={() => setView(v)}>
-          <span>{label}</span>
+          <span className="side-label">
+            <Icon name={SIDE_ICONS[v as keyof typeof SIDE_ICONS] ?? "folder"} size={13} />
+            {label}
+          </span>
           {n != null && <span className="count">{n}</span>}
         </div>
       ))}

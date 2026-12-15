@@ -5963,3 +5963,8 @@ input[type="range"]:disabled { opacity: 0.4; cursor: default; }
 }
 .lib-show:hover { color: var(--text); }
 .main > .lib-show { position: static; transform: none; align-self: center; margin: 0 auto 2px; flex: none; height: 28px; }
+.side-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.side-label svg { color: var(--dim); flex: none; }
+.side-item.on .side-label svg { color: var(--accent-text); }
+.side-item.pl .pl-name { gap: 8px; }
+.side-item.pl .pl-ic { display: inline-flex; width: 13px; justify-content: center; }
