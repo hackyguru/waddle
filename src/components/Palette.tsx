@@ -170,10 +170,18 @@ export function Palette() {
 
   if (!open) return null;
   const close = () => usePalette.setState({ open: false });
-  const run = (it: Item, alt = false, reveal = false) => {
+  const run = (it: Item, alt = false, reveal = false, queue = false) => {
     close();
     if (it.kind === "action") return Promise.resolve(it.a.run()).catch((e) => toast(String(e)));
     if (it.kind === "ask") return api.aiBrief(it.text).catch((e) => toast(String(e)));
+    if (queue) {
+      // ⌘: onto the AI queue
+      const t = it.t;
+      return api
+        .queueAdd([t.id])
+        .then((q) => toast(q.includes(t.id) ? `Added ${t.title} to the AI queue` : `${t.title} is already playing`))
+        .catch((e) => toast(String(e)));
+    }
     if (reveal) {
       // ⇧: just find it in the library
       useLayout.setState({ lib: true });
@@ -205,7 +213,7 @@ export function Palette() {
                 setSel((s) => Math.max(0, s - 1));
               } else if (e.key === "Enter" && !e.nativeEvent.isComposing && items[sel]) {
                 e.preventDefault();
-                run(items[sel], e.altKey, e.shiftKey);
+                run(items[sel], e.altKey, e.shiftKey, e.metaKey || e.ctrlKey);
               }
             }}
           />
@@ -218,7 +226,7 @@ export function Palette() {
               key={it.kind === "track" ? `t${it.t.id}` : it.kind === "action" ? it.a.id : "ask"}
               className={`pal-item ${i === sel ? "on" : ""}`}
               onPointerMove={() => i !== sel && setSel(i)}
-              onClick={(e) => run(it, e.altKey, e.shiftKey)}
+              onClick={(e) => run(it, e.altKey, e.shiftKey, e.metaKey || e.ctrlKey)}
             >
               {it.kind === "track" ? (
                 <>
@@ -233,7 +241,7 @@ export function Palette() {
                     {fmtTime(it.t.duration)}
                   </span>
                   {i === sel && (
-                    <kbd className={`deck-${deck}`} title={`⌥↵ Deck ${2 - deck} · ⇧↵ show in the library`}>
+                    <kbd className={`deck-${deck}`} title={`⌥↵ Deck ${2 - deck} · ⌘↵ AI Queue · ⇧↵ show in the library`}>
                       ↵ Deck {deck + 1}
                     </kbd>
                   )}
