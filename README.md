@@ -16,6 +16,10 @@ pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle
 2. Type a brief in the **AI DJ** panel and press **Mix it**. The app runs your Claude Code headless, using your existing login; no API key is needed.
 3. While the set plays, steer it ("more energy", "switch to jungle"). When the queue runs low, the app calls Claude again to extend the set.
 
+## Website
+
+The landing page is a Next.js app in `web/` (`cd web && pnpm install && pnpm dev`). On Vercel, set the project's **Root Directory** to `web`.
+
 ## Play this next
 
 During a set you can pick the next track yourself:
