@@ -375,6 +375,8 @@ export function Browser() {
     return () => window.removeEventListener("keydown", esc);
   }, [multi.length]);
   const [match, setMatch] = useState<{ bpm: boolean; key: boolean }>({ bpm: false, key: false });
+  // the crate without what's already been played this set
+  const [hidePlayed, setHidePlayed] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const playlists = usePlaylists((s) => s.list);
   const plId = plOf(view);
@@ -412,6 +414,7 @@ export function Browser() {
         return words.every((w) => wordMatches(w, t, hay));
       });
     }
+    if (hidePlayed && view !== "history") list = list.filter(([t]) => !played.has(t.id));
     if (match.bpm && ref) list = list.filter(([t]) => t.id !== ref.id && bpmClose(t.bpm, ref.bpm));
     if (match.key && refKey) list = list.filter(([t]) => t.id !== ref?.id && camelotCompatible(refKey, t.camelot));
     if (sort && (view === "collection" || (pl && !manualPl) || match.bpm || match.key)) {
@@ -423,7 +426,7 @@ export function Browser() {
       });
     }
     return { rows: list.map((r) => r[0]), srcIdx: list.map((r) => r[1]) };
-  }, [tracks, byId, view, search, sort, queue, history, pl, manualPl, match, ref, refKey]);
+  }, [tracks, byId, view, search, sort, queue, history, pl, manualPl, match, ref, refKey, hidePlayed, played]);
 
   // hardware browse encoder + LOAD buttons
   const rowsRef = useRef(rows);
@@ -586,6 +589,11 @@ export function Browser() {
         >
           KEY ≈ {refKey ?? "–"}
         </button>
+        {view !== "history" && history.length > 0 && (
+          <button className={`chip ${hidePlayed ? "on" : ""}`} onClick={() => setHidePlayed((v) => !v)} title="Hide the songs already played this set">
+            <Icon name="check" size={11} /> Hide played
+          </button>
+        )}
         <div className="browser-count">
           {pl && (
             <b className="pl-title">
@@ -658,7 +666,7 @@ export function Browser() {
                   <div className="empty-title">Your crate is empty</div>
                   <div>Drop music here to import</div>
                 </>
-              ) : search || match.bpm || match.key ? (
+              ) : search || match.bpm || match.key || hidePlayed ? (
                 <>
                   <div>No matches</div>
                   <button
@@ -666,6 +674,7 @@ export function Browser() {
                     onClick={() => {
                       setSearch("");
                       setMatch({ bpm: false, key: false });
+                      setHidePlayed(false);
                     }}
                   >
                     Clear filters
