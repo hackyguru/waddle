@@ -6675,3 +6675,9 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 }
 .genre-chips + .genre-chips { margin-top: 10px; }
 .genre-chip.trend { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); }
+
+/* set timer: click to set when the set finishes */
+.set-time[role="button"] { cursor: pointer; border-radius: 6px; padding: 3px 5px; margin: -3px -5px; }
+.set-time[role="button"]:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+.set-time .set-left { color: var(--dim2); }
+.set-time.ending .set-left { color: #fbbf24; }

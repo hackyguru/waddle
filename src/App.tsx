@@ -12,7 +12,7 @@ import { Browser, Sidebar } from "./components/Browser";
 import { AudiusBrowser } from "./components/AudiusBrowser";
 import { AIPanel } from "./components/AIPanel";
 import { Preferences } from "./components/Preferences";
-import { Icon } from "./components/ui";
+import { Icon, Popover, pressable } from "./components/ui";
 import { SegmentPicker } from "./components/SegmentPicker";
 import { useDrag } from "./lib/drag";
 import { useLayout } from "./lib/layout";
@@ -87,13 +87,70 @@ function Clock() {
     const m = Math.floor((x % 3600) / 60);
     return h ? `${h}:${String(m).padStart(2, "0")}` : `${m}m`;
   };
+  // an end time for the set: the AI DJ is asked to pace it to finish then
+  const [endAt, setEndAtRaw] = useState<number | null>(() => Number(localStorage.getItem("waddle.endAt")) || null);
+  const setEndAt = (v: number | null) => {
+    setEndAtRaw(v);
+    if (v) localStorage.setItem("waddle.endAt", String(v));
+    else localStorage.removeItem("waddle.endAt");
+  };
+  const [endMenu, setEndMenu] = useState<{ x: number; y: number } | null>(null);
+  // a new set forgets the old end time
+  useEffect(() => {
+    if (endAt && t0 != null && t0 > endAt) setEndAt(null);
+  }, [t0, endAt]);
+  const hhmm = (sec: number) => new Date(sec * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const finishIn = (mins: number) => {
+    const at = Math.round(Date.now() / 1000 + mins * 60);
+    setEndAt(at);
+    setEndMenu(null);
+    if (useStore.getState().ui?.agent_available)
+      api
+        .aiBrief(`Finish the set by ${hhmm(at)} (about ${mins} minutes from now): pace it, peak around two-thirds of the way, then wind down so the last song ends close to ${hhmm(at)}.`)
+        .catch((e) => toast(String(e)));
+    else toast(`Set ends at ${hhmm(at)}`);
+  };
+  const openEnd = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setEndMenu({ x: r.right + 60, y: r.bottom + 4 });
+  };
+  const left = endAt != null && set != null ? endAt - Math.floor(t.getTime() / 1000) : null;
   return (
     <>
       {set != null && (
-        <span className="set-time" title={`Set started ${new Date(t0! * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}>
+        <span
+          className={`set-time ${left != null && left < 600 ? "ending" : ""}`}
+          title={`Set started ${hhmm(t0!)}${endAt ? ` · ends at ${hhmm(endAt)}` : ""}\nClick: when to finish`}
+          {...pressable(() => openEnd(document.activeElement as HTMLElement))}
+          onClick={(e) => openEnd(e.currentTarget)}
+        >
           <Icon name="clock" size={11} />
           {fmt(set)}
+          {left != null && <span className="set-left">{left >= 0 ? `· ${fmt(left)} left` : `· ${fmt(-left)} over`}</span>}
         </span>
+      )}
+      {endMenu && (
+        <Popover x={endMenu.x} y={endMenu.y} width={200} onClose={() => setEndMenu(null)}>
+          <div className="sm-title">Finish the set</div>
+          {[30, 60, 90, 120].map((m) => (
+            <button key={m} onClick={() => finishIn(m)}>
+              <Icon name="clock" />
+              In {m < 60 ? `${m} min` : m === 60 ? "1 hour" : `${m / 60} hours`}
+              <small>at {hhmm(Math.round(Date.now() / 1000 + m * 60))}</small>
+            </button>
+          ))}
+          {endAt && (
+            <button
+              onClick={() => {
+                setEndAt(null);
+                setEndMenu(null);
+              }}
+            >
+              <Icon name="x" />
+              No end time
+            </button>
+          )}
+        </Popover>
       )}
       <span className="clock">{t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
     </>
