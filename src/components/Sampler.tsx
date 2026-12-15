@@ -62,7 +62,7 @@ export function SamplerPanel() {
               title={s ? `${s.name}${s.looped ? " (loop — click again to stop)" : ""} · ⇧-click stops · right-click to change` : "Empty — click to choose a sound"}
             >
               <span className="snum">{i + 1}</span>
-              <span className="sname">{s?.name ?? "—"}</span>
+              {s ? <span className="sname">{s.name}</span> : <Icon name="plus" size={14} className="sadd" />}
               {s?.looped && <Icon name="loop" size={10} className="sloop" />}
             </button>
           );
