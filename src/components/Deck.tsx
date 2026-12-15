@@ -3,7 +3,7 @@ import { useLayout } from "../lib/layout";
 import { usePalette } from "./Palette";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
-import { api, songIdOf, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
+import { api, songIdOf, usePlaylists, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
@@ -326,6 +326,8 @@ export function Deck({ deck }: { deck: number }) {
   const [loopMenu, setLoopMenu] = useState<{ x: number; y: number } | null>(null);
   const [mixMenu, setMixMenu] = useState<{ x: number; y: number } | null>(null);
   const [grid, setGrid] = useState<{ x: number; y: number } | null>(null);
+  const [songMenu, setSongMenu] = useState<{ x: number; y: number } | null>(null);
+  const playlists = usePlaylists((s) => s.list);
   const other = ui?.engine.decks[1 - deck];
   const canMix = !!d?.track_id && !!other?.playing && !tr;
   // about to run out with nothing to follow it: no mix planned, nothing queued, other deck free
@@ -357,6 +359,11 @@ export function Deck({ deck }: { deck: number }) {
               if (!track) return;
               useLayout.setState({ lib: true });
               useStore.setState({ view: "collection", search: "", reveal: songIdOf(track) });
+            }}
+            onContextMenu={(e) => {
+              if (!track) return;
+              e.preventDefault();
+              setSongMenu({ x: e.clientX + 240, y: e.clientY });
             }}
           >
             {track?.title ?? <span className="dim">No track</span>}
@@ -550,6 +557,67 @@ export function Deck({ deck }: { deck: number }) {
             <Icon name="x" />
             Leave the loop
           </button>
+        </Popover>
+      )}
+      {songMenu && track && (
+        <Popover x={songMenu.x} y={songMenu.y} width={240} onClose={() => setSongMenu(null)}>
+          <div className="sm-title">
+            <b>{track.title}</b>
+          </div>
+          <button
+            onClick={() => {
+              setSongMenu(null);
+              useLayout.setState({ lib: true });
+              useStore.setState({ view: "collection", search: "", reveal: songIdOf(track) });
+            }}
+          >
+            <Icon name="search" />
+            Show in the library
+          </button>
+          {track.bpm ? (
+            <button
+              onClick={() => {
+                setSongMenu(null);
+                const lo = Math.floor(track.bpm! * 0.97);
+                const hi = Math.ceil(track.bpm! * 1.03);
+                useLayout.setState({ lib: true });
+                useStore.setState({ view: "collection", search: `${lo}-${hi}${track.camelot ? ` ~${track.camelot}` : ""}` });
+              }}
+            >
+              <Icon name="waves" />
+              Songs that mix with this
+            </button>
+          ) : null}
+          {track.path.startsWith("/") && (
+            <button
+              onClick={() => {
+                setSongMenu(null);
+                api.revealTrack(track.id).catch((e) => toast(String(e)));
+              }}
+            >
+              <Icon name="folder" />
+              Show in Finder
+            </button>
+          )}
+          {playlists.some((p) => !p.smart) && <div className="sm-sep" />}
+          {playlists
+            .filter((p) => !p.smart)
+            .map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  setSongMenu(null);
+                  if (p.tracks.includes(track.id)) return toast(`Already in “${p.name}”`);
+                  api
+                    .playlistUpdate(p.id, { tracks: [...p.tracks, track.id] })
+                    .then(() => toast(`Added to “${p.name}”`))
+                    .catch((e) => toast(String(e)));
+                }}
+              >
+                <Icon name="playlist" />
+                Add to {p.name}
+              </button>
+            ))}
         </Popover>
       )}
       {grid && d?.track_id != null && <GridPanel deck={deck} x={grid.x} y={grid.y} onClose={() => setGrid(null)} />}
