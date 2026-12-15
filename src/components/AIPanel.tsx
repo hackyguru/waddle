@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtTime, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
+import { api, fmtTime, songIdOf, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
+import { useLayout } from "../lib/layout";
+
+/** Find a song in the library: switch to it, select it and scroll it into view. */
+const reveal = (t: Track) => {
+  useLayout.setState({ lib: true });
+  useStore.setState({ view: "collection", search: "", reveal: songIdOf(t) });
+};
 import { Icon } from "./ui";
 import { useDropOver } from "../lib/drag";
 import { MixCountdown } from "./Mixer";
@@ -68,7 +75,9 @@ function NowCard() {
       <div className="now-main">
         {art ? <img className="now-art" src={art} alt="" draggable={false} /> : <div className="now-art blank"><Icon name="note" size={18} /></div>}
         <div className="now-text">
-          <div className="now-title">{cur.title}</div>
+          <div className="now-title reveal" title={`${cur.title} — show in the library`} onClick={() => reveal(cur)}>
+            {cur.title}
+          </div>
           <div className="now-artist">{cur.artist}</div>
         </div>
         <div className="now-time">-{fmtTime(Math.max(0, m.duration - m.pos) / (m.rate || 1))}</div>
@@ -79,7 +88,9 @@ function NowCard() {
       {next && !(ui.armed && !ui.following) && (
         <div className="now-next">
           <Icon name="right" size={11} />
-          <span className="now-next-t">{next.title}</span>
+          <span className="now-next-t reveal" title={`${next.title} — show in the library`} onClick={() => reveal(next)}>
+            {next.title}
+          </span>
           <span className="now-next-a">{next.artist}</span>
         </div>
       )}

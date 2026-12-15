@@ -6494,3 +6494,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .stars:hover span { color: var(--line2); }
 .stars:hover span:hover,
 .stars:hover span:has(~ span:hover) { color: var(--amber); }
+.now-card .reveal { cursor: pointer; transition: color 0.12s; } .now-card .reveal:hover { color: var(--accent-text); }
