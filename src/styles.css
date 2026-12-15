@@ -6071,3 +6071,4 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .drop-hint b { display: inline-flex; align-items: center; gap: 6px; }
 .drop-hint.hot { border: 0; background: color-mix(in srgb, var(--dc) 22%, rgba(30, 30, 36, 0.92)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 60%, transparent), 0 10px 26px rgba(0, 0, 0, 0.45); }
 .drop-hint.hot b { color: var(--text); }
+.dq-art { width: 20px; height: 20px; border-radius: 5px; object-fit: cover; flex: none; }

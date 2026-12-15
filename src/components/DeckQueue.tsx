@@ -1,4 +1,4 @@
-import { api, DeckQueueItem, fmtTime, toast, useStore } from "../lib/api";
+import { api, DeckQueueItem, fmtTime, toast, useArtwork, useStore } from "../lib/api";
 import { beginDrag, useDrag, useDropOver } from "../lib/drag";
 import { ActBtn, Icon } from "./ui";
 
@@ -22,6 +22,7 @@ function segText(it: { start_bar: number | null; end_bar: number | null; label: 
 function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
   const t = useStore((s) => s.byId.get(it.track_id));
   const over = useDropOver(`queue:${deck}:${i}`);
+  const art = useArtwork(it.track_id);
   return (
     <div
       className={`dq-row ${over ? "drop-before" : ""}`}
@@ -29,7 +30,7 @@ function Row({ deck, it, i }: { deck: number; it: DeckQueueItem; i: number }) {
       onPointerDown={(e) => beginDrag(e, { kind: "qitem", deck, uid: it.uid, label: t?.title ?? "Track" })}
       title={`${t?.artist ? t.artist + " – " : ""}${t?.title ?? ""}\n${segText(it)} · ${it.fade_bars}-bar blend · drag to reorder`}
     >
-      <span className="dq-n">{i + 1}</span>
+      {art ? <img className="dq-art" src={art} alt="" draggable={false} /> : <span className="dq-n">{i + 1}</span>}
       <span className="dq-title">{t?.title ?? `#${it.track_id}`}</span>
       <span className={`dq-seg ${it.start_bar != null ? "on" : ""}`}>{segText(it)}</span>
       <ActBtn className="qbtn play" title="Play this now — it blends in on the beat" onRun={() => playNow(deck, it.uid, i)}>
