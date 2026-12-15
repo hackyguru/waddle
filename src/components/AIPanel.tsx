@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmtTime, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
 import { Icon } from "./ui";
 import { useDropOver } from "../lib/drag";
+import { MixCountdown } from "./Mixer";
 
 /** One-tap requests while a set is playing. */
 // Instant ones are handled by the app itself (no AI round trip); the AI polishes after.
@@ -75,7 +76,7 @@ function NowCard() {
       <div className="now-bar">
         <i style={{ width: `${pct}%` }} />
       </div>
-      {next && (
+      {next && !(ui.armed && !ui.following) && (
         <div className="now-next">
           <Icon name="right" size={11} />
           <span className="now-next-t">{next.title}</span>
@@ -178,6 +179,7 @@ export function AIPanel() {
         </div>
       </div>
 
+      <NowCard />
       {ui?.following && (
         <div className="next-card following">
           <div className="next-label">
@@ -193,6 +195,7 @@ export function AIPanel() {
           <div className="next-label">
             <span>Next mix</span>
             <span className="next-src">{armed.source === "auto" ? "auto" : "AI"}</span>
+            <MixCountdown />
           </div>
           <div className="next-track">{trackName(byId.get(armed.to))}</div>
           <div className="next-plan">
@@ -206,7 +209,6 @@ export function AIPanel() {
         </div>
       )}
 
-      <NowCard />
       <div className="feed" ref={feed}>
         {!chatted && (
           <div className="welcome">

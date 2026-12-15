@@ -5,7 +5,7 @@ import { THEME } from "../lib/theme";
 import { Icon, Popover } from "./ui";
 
 /** Seconds until an armed transition fires, from the outgoing deck's beat. */
-function MixCountdown({ bar }: { bar: number }) {
+export function MixCountdown({ bar }: { bar?: number }) {
   const secs = useStore((s) => {
     const e = s.ui?.engine;
     const tr = e?.transition;
@@ -14,7 +14,7 @@ function MixCountdown({ bar }: { bar: number }) {
     if (!d.playing || d.bpm <= 0) return null;
     return Math.max(0, Math.ceil(((tr.trigger_beat - d.beat) * 60) / d.bpm));
   });
-  if (secs == null) return <span className="mix-count">bar {bar}</span>;
+  if (secs == null) return bar != null ? <span className="mix-count">bar {bar}</span> : null;
   const m = Math.floor(secs / 60);
   return (
     <span className={`mix-count ${secs <= 8 ? "soon" : ""}`} title="Until the mix starts">

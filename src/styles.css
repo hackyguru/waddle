@@ -6397,3 +6397,5 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .keys-group { font-size: 10.5px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; }
 .keys-cols .keys-grid { align-content: start; }
 .keys-help { width: min(700px, calc(100vw - 40px)); }
+.next-label .mix-count { margin-left: auto; letter-spacing: 0; font-size: 11px; }
+.workspace > .ai-panel .now-card + .next-card { margin: 2px 12px 6px; }
