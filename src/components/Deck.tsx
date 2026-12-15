@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { useLayout } from "../lib/layout";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
 import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
@@ -333,7 +334,15 @@ export function Deck({ deck }: { deck: number }) {
       <div className="deck-head">
         <DeckArt deck={deck} trackId={track?.id} />
         <div className="deck-title">
-          <div className="title" title={track?.title}>
+          <div
+            className={`title ${track ? "reveal" : ""}`}
+            title={track ? `${track.title} — show in the library` : undefined}
+            onClick={() => {
+              if (!track) return;
+              useLayout.setState({ lib: true });
+              useStore.setState({ view: "collection", search: "", reveal: track.id });
+            }}
+          >
             {track?.title ?? <span className="dim">No track</span>}
           </div>
           <div className="artist">

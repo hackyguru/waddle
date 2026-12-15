@@ -511,6 +511,8 @@ type Store = {
   segTrack: number | null;
   /** Editing an existing deck-queue item in the picker. */
   segEdit: { deck: number; item: DeckQueueItem } | null;
+  /** A song to find and select in the library (e.g. clicked on a deck). */
+  reveal: number | null;
   setShowPrefs: (b: boolean) => void;
   setView: (v: View) => void;
   setSearch: (s: string) => void;
@@ -532,6 +534,7 @@ export const useStore = create<Store>((set) => ({
   toastAction: null,
   segTrack: null,
   segEdit: null,
+  reveal: null,
   audiusQuery: "",
   audiusFor: "",
   audiusResults: [],

@@ -439,6 +439,21 @@ export function Browser() {
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
 
+  // a song clicked on a deck: find it in the list, select it and bring it into view
+  const reveal = useStore((s) => s.reveal);
+  useEffect(() => {
+    if (reveal == null) return;
+    if (match.bpm || match.key) return setMatch({ bpm: false, key: false });
+    const i = rows.findIndex((r) => r.id === reveal);
+    const body = bodyRef.current;
+    if (i >= 0) {
+      setSelected(reveal);
+      setMulti([]);
+      if (body) body.scrollTop = Math.max(0, i * ROW_H - body.clientHeight / 2 + ROW_H / 2);
+    }
+    useStore.setState({ reveal: null });
+  }, [reveal, rows, match]);
+
   // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
