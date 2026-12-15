@@ -298,6 +298,11 @@ impl Library {
         Ok(())
     }
 
+    /// Library id for a file path, if it's in the library.
+    pub fn id_for_path(&self, path: &str) -> Option<i64> {
+        self.conn.lock().query_row("SELECT id FROM tracks WHERE path=?1", [path], |r| r.get(0)).optional().ok().flatten()
+    }
+
     /// Library id for an Audius track id, if added.
     pub fn audius_track_id(&self, audius_id: &str) -> Option<i64> {
         let path = format!("{}{}", crate::audius::SCHEME, audius_id);

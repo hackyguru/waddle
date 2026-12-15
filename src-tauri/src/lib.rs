@@ -205,6 +205,75 @@ fn export_m3u(core: CoreState, ids: Vec<i64>, path: String) -> Result<(usize, us
     Ok((n, skipped))
 }
 
+/// "%20" and friends in a file:// URL back to characters.
+fn percent_decode(s: &str) -> String {
+    let hex = |c: u8| (c as char).to_digit(16).map(|v| v as u8);
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(h * 16 + l);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The songs an .m3u / .m3u8 file lists: absolute, relative to the file, or file:// URLs.
+/// Returns the files that exist and how many entries were missing.
+fn m3u_files(path: &std::path::Path) -> std::io::Result<(Vec<PathBuf>, usize)> {
+    let text = String::from_utf8_lossy(&std::fs::read(path)?).into_owned();
+    let base = path.parent().map(PathBuf::from).unwrap_or_default();
+    let (mut files, mut missing) = (Vec::new(), 0);
+    for line in text.lines() {
+        let l = line.trim().trim_start_matches('\u{feff}');
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        let l = match l.strip_prefix("file://") {
+            Some(u) => percent_decode(u.strip_prefix("localhost").unwrap_or(u)),
+            None => l.to_string(),
+        };
+        let p = PathBuf::from(&l);
+        let p = if p.is_absolute() { p } else { base.join(p) };
+        if p.is_file() {
+            files.push(p);
+        } else {
+            missing += 1;
+        }
+    }
+    Ok((files, missing))
+}
+
+/// Import an .m3u / .m3u8 playlist: its songs join the library and a playlist named
+/// after the file holds them in order. Returns (playlist id, songs, missing entries).
+#[tauri::command]
+async fn import_m3u(core: CoreState<'_>, path: String) -> Result<(i64, usize, usize), String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<(i64, usize, usize), String> {
+        let p = std::path::Path::new(&path);
+        let (files, missing) = m3u_files(p).map_err(err)?;
+        if files.is_empty() {
+            return Err(format!("None of the songs in {} were found on this Mac", p.file_name().map(|f| f.to_string_lossy()).unwrap_or_default()));
+        }
+        core.add_paths(&files).map_err(err)?;
+        let ids: Vec<i64> = files.iter().filter_map(|f| core.lib.id_for_path(&f.to_string_lossy())).collect();
+        let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported".into());
+        let id = core.lib.playlist_create(name.trim(), None).map_err(err)?;
+        core.lib.playlist_set_tracks(id, &ids).map_err(err)?;
+        let _ = core.app.emit("playlists://changed", ());
+        Ok((id, ids.len(), missing))
+    })
+    .await
+    .map_err(err)?
+}
+
 /// Show a song's file in Finder (local files only).
 #[tauri::command]
 fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
@@ -932,6 +1001,7 @@ pub fn run() {
             history_clear,
             reveal_track,
             export_m3u,
+            import_m3u,
             start_set,
             stop_set,
             skip,
@@ -960,4 +1030,34 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Waddle");
+}
+
+#[cfg(test)]
+mod m3u_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_file_urls() {
+        assert_eq!(percent_decode("/Music/My%20Song%C3%A9.mp3"), "/Music/My Songé.mp3");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("a%zzb"), "a%zzb");
+    }
+
+    #[test]
+    fn reads_m3u_entries() {
+        let dir = std::env::temp_dir().join(format!("waddle-m3u-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/a b.mp3"), b"x").unwrap();
+        std::fs::write(dir.join("c.mp3"), b"x").unwrap();
+        let abs = dir.join("c.mp3");
+        let list = format!(
+            "\u{feff}#EXTM3U\n#EXTINF:10,A\nsub/a b.mp3\n\nfile://{}\nmissing.mp3\n",
+            abs.to_string_lossy().replace(' ', "%20")
+        );
+        std::fs::write(dir.join("set.m3u8"), list).unwrap();
+        let (files, missing) = m3u_files(&dir.join("set.m3u8")).unwrap();
+        assert_eq!(files, vec![dir.join("sub/a b.mp3"), abs]);
+        assert_eq!(missing, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

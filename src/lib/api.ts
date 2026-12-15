@@ -372,6 +372,7 @@ export const api = {
   setCrossfader: (value: number) => invoke<void>("set_crossfader", { value }),
   queueSet: (trackIds: number[]) => invoke<number[]>("queue_set", { trackIds }),
   revealTrack: (id: number) => invoke<void>("reveal_track", { id }),
+  importM3u: (path: string) => invoke<[number, number, number]>("import_m3u", { path }),
   exportM3u: (ids: number[], path: string) => invoke<[number, number]>("export_m3u", { ids, path }),
   queueAdd: (trackIds: number[]) => invoke<number[]>("queue_add", { trackIds }),
   startSet: () => invoke<string>("start_set"),
@@ -578,6 +579,21 @@ export const IMPORT_EXTENSIONS = ["mp3", "m4a", "mp4", "m4v", "aac", "flac", "wa
 
 /** Import files and/or folders, with user feedback. */
 export async function importMusic(paths: string[]) {
+  // playlist files become playlists (their songs join the library too)
+  const lists = paths.filter((p) => /\.m3u8?$/i.test(p));
+  paths = paths.filter((p) => !/\.m3u8?$/i.test(p));
+  for (const l of lists) {
+    try {
+      const [id, n, missing] = await api.importM3u(l);
+      refreshLibrary();
+      toast(`Imported a playlist of ${n} song${n === 1 ? "" : "s"}${missing ? ` · ${missing} not found` : ""}`, {
+        label: "Open",
+        run: () => useStore.getState().setView(`pl:${id}`),
+      });
+    } catch (e) {
+      toast(String(e));
+    }
+  }
   if (!paths.length) return;
   toast(paths.length === 1 ? "Importing…" : `Importing ${paths.length} items…`);
   try {
@@ -603,7 +619,7 @@ export async function exportPlaylist(name: string, ids: number[]) {
 
 /** Pick music files to import. */
 export async function importFilesDialog() {
-  const picked = await openDialog({ multiple: true, title: "Import music", filters: [{ name: "Music & video", extensions: IMPORT_EXTENSIONS }] });
+  const picked = await openDialog({ multiple: true, title: "Import music", filters: [{ name: "Music, video & playlists", extensions: [...IMPORT_EXTENSIONS, "m3u", "m3u8"] }] });
   if (picked) importMusic(Array.isArray(picked) ? picked : [picked]);
 }
 /** Pick a folder of music to import. */
