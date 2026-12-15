@@ -63,6 +63,14 @@ function NowCard() {
     ui.armed?.to ?? (other.track_id && !other.playing ? other.track_id : undefined) ?? ui.deck_queues[e.master][0]?.track_id ?? ui.queue[0];
   const next = nextId != null ? byId.get(nextId) : undefined;
   const pct = m.duration ? Math.min(100, (m.pos / m.duration) * 100) : 0;
+  // during an AI set: what the queue holds after that
+  const then = ui.autopilot
+    ? ui.queue
+        .filter((id) => id !== nextId && id !== cur.id)
+        .slice(0, 3)
+        .map((id) => byId.get(id))
+        .filter((t): t is Track => !!t)
+    : [];
   return (
     <div className={`now-card deck-${e.master}`}>
       <div className="now-main">
@@ -85,6 +93,18 @@ function NowCard() {
             {next.title}
           </span>
           <span className="now-next-a">{next.artist}</span>
+        </div>
+      )}
+      {then.length > 0 && (
+        <div className="now-then">
+          {then.map((t, i) => (
+            <div key={`${t.id}-${i}`} className="now-then-row reveal" title={`${t.title} — show in the library`} onClick={() => reveal(t)}>
+              <span className="now-then-t">{t.title}</span>
+              <span className="now-then-m">
+                {t.bpm ? t.bpm.toFixed(0) : ""} {t.camelot ?? ""}
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </div>
