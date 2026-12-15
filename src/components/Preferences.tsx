@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
 import { useLayout } from "../lib/layout";
+import { Icon, type IconName } from "./ui";
 import { api, ControllerStatus, DeviceInfo, MidiAction, Settings, toast, useStore } from "../lib/api";
 
 type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "look" | "about";
@@ -128,16 +129,17 @@ export function Preferences() {
           <div className="modal-title">Preferences</div>
           {(
             [
-              ["audio", "Audio"],
-              ["controller", "Controller"],
-              ["mixing", "Mixing"],
-              ["library", "Library"],
-              ["ai", "AI DJ"],
-              ["look", "Appearance"],
-              ["about", "About"],
-            ] as [Tab, string][]
-          ).map(([t, l]) => (
+              ["audio", "Audio", "speaker"],
+              ["controller", "Controller", "sliders"],
+              ["mixing", "Mixing", "waves"],
+              ["library", "Library", "folder"],
+              ["ai", "AI DJ", "sparkles"],
+              ["look", "Appearance", "palette"],
+              ["about", "About", "info"],
+            ] as [Tab, string, IconName][]
+          ).map(([t, l, ic]) => (
             <div key={t} className={`side-item ${tab === t ? "on" : ""}`} onClick={() => setTab(t)}>
+              <Icon name={ic} size={14} />
               {l}
             </div>
           ))}

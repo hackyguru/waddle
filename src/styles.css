@@ -6265,3 +6265,6 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   animation: pulse 1.4s ease-in-out infinite;
 }
 .badge.dry:hover { background: rgba(248, 113, 113, 0.26); animation: none; }
+.prefs-side .side-item { justify-content: flex-start; align-items: center; gap: 9px; }
+.prefs-side .side-item svg { color: var(--dim); flex: none; }
+.prefs-side .side-item.on svg { color: var(--accent-text); }
