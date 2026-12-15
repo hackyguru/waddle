@@ -6490,3 +6490,7 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .audius .tbody mark, .browser.audius mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 .empty-actions { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
 .keys-cols .keys-grid:nth-child(2) .keys-row kbd { min-width: 52px; }
+/* hovering a star previews that rating: it and the ones before it light up, the rest dim */
+.stars:hover span { color: var(--line2); }
+.stars:hover span:hover,
+.stars:hover span:has(~ span:hover) { color: var(--amber); }
