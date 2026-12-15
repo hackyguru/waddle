@@ -1,4 +1,5 @@
-import { api, bpmClose, camelotCompatible, DeckQueueItem, fmtTime, toast, useArtwork, useStore } from "../lib/api";
+import { api, bpmClose, camelotCompatible, DeckQueueItem, fmtTime, songIdOf, toast, useArtwork, useStore } from "../lib/api";
+import { useLayout } from "../lib/layout";
 import { beginDrag, useDrag, useDropOver } from "../lib/drag";
 import { ActBtn, Icon } from "./ui";
 
@@ -38,7 +39,16 @@ function Row({ deck, it, i, prevId }: { deck: number; it: DeckQueueItem; i: numb
       title={`${t?.artist ? t.artist + " – " : ""}${t?.title ?? ""}\n${segText(it)} · ${it.fade_bars}-bar blend · drag to reorder`}
     >
       {art ? <img className="dq-art" src={art} alt="" draggable={false} /> : <span className="dq-n">{i + 1}</span>}
-      <span className="dq-title">{t?.title ?? `#${it.track_id}`}</span>
+      <span
+        className="dq-title reveal"
+        onClick={() => {
+          if (!t) return;
+          useLayout.setState({ lib: true });
+          useStore.setState({ view: "collection", search: "", reveal: songIdOf(t) });
+        }}
+      >
+        {t?.title ?? `#${it.track_id}`}
+      </span>
       {t?.bpm ? (
         <span className="dq-mix">
           <span className={bpmFit}>{t.bpm.toFixed(0)}</span>
