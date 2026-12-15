@@ -6253,3 +6253,15 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .mix-count.soon { color: var(--amber); animation: pulse 1s ease-in-out infinite; }
 .deck-title .title.reveal { cursor: pointer; transition: color 0.12s; }
 .deck-title .title.reveal:hover { color: var(--accent-text); }
+/* deck running out with nothing lined up */
+.badge.dry {
+  border: 0;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.badge.dry:hover { background: rgba(248, 113, 113, 0.26); animation: none; }

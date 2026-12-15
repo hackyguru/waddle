@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useLayout } from "../lib/layout";
+import { usePalette } from "./Palette";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
 import { api, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
@@ -320,6 +321,14 @@ export function Deck({ deck }: { deck: number }) {
   const [grid, setGrid] = useState<{ x: number; y: number } | null>(null);
   const other = ui?.engine.decks[1 - deck];
   const canMix = !!d?.track_id && !!other?.playing && !tr;
+  // about to run out with nothing to follow it: no mix planned, nothing queued, other deck free
+  const dry =
+    !!d?.playing &&
+    d.duration - d.pos < 60 &&
+    !tr &&
+    !ui?.autopilot &&
+    !ui?.deck_queues[deck].length &&
+    (!other?.track_id || (!!other.ended && !other.playing));
 
   return (
     <div className={`deck deck-${deck} ${dropOver ? "drop-over" : ""} ${dragging ? "dragging" : ""}`} data-drop={`deck:${deck}`}>
@@ -364,6 +373,11 @@ export function Deck({ deck }: { deck: number }) {
           {incoming && <span className="badge ai">{tr!.state === "running" ? "Mixing in" : "Next"}</span>}
           {outgoing && tr!.state === "running" && <span className="badge out">Mixing out</span>}
           {d?.xfading && d.playing && <span className="badge ai">Blending</span>}
+          {dry && (
+            <button className="badge dry" onClick={() => usePalette.setState({ open: true, deck: 1 - deck })} title={`Pick a song for Deck ${2 - deck} (⌘K)`}>
+              Nothing next
+            </button>
+          )}
           {fromQueue && now!.start_bar != null && (
             <span
               className="badge seg click"
