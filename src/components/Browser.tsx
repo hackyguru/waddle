@@ -747,7 +747,7 @@ export function Browser() {
               return (
                 <div
                   key={`${t.id}-${idx}`}
-                  className={`tr ${selected === t.id || multi.includes(t.id) ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${wasPlayed ? "was-played" : ""} ${manualPl && dragOver === `pl:${plId}:${src}` ? "drop-target" : ""}`}
+                  className={`tr ${selected === t.id || multi.includes(t.id) ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${wasPlayed ? "was-played" : ""} ${(manualPl && dragOver === `pl:${plId}:${src}`) || (view === "queue" && dragOver === `aiq:${src}`) ? "drop-target" : ""}`}
                   style={{ position: "absolute", top: idx * rowH(), left: 0, right: 0, height: rowH() }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {
@@ -771,8 +771,17 @@ export function Browser() {
                     setMenu({ t, idx: src, x: e.clientX + 260, y: e.clientY });
                   }}
                   data-track-row={t.id}
-                  data-drop={manualPl ? `pl:${plId}:${src}` : undefined}
-                  onPointerDown={(e) => t.status === "ok" && beginDrag(e, { kind: "track", id: t.id, label: t.title, from: manualPl ? { pl: plId!, idx: src } : undefined })}
+                  data-drop={manualPl ? `pl:${plId}:${src}` : view === "queue" ? `aiq:${src}` : undefined}
+                  onPointerDown={(e) =>
+                    t.status === "ok" &&
+                    beginDrag(e, {
+                      kind: "track",
+                      id: t.id,
+                      label: t.title,
+                      from: manualPl ? { pl: plId!, idx: src } : undefined,
+                      fromQ: view === "queue" ? src : undefined,
+                    })
+                  }
                 >
                   <div
                     className={`td idx ${startedAt ? "at" : ""}`}

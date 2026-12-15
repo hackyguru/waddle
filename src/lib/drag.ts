@@ -8,12 +8,13 @@
 //   "queue:<d>:<index>"   a row in the queue → insert before it
 //   "pl:<id>"             a playlist in the sidebar → append
 //   "pl:<id>:<index>"     a row of the playlist being shown → insert / move before it
+//   "aiq:<index>"         a row of the AI Queue → insert / move before it
 import { create } from "zustand";
 import { api, AudiusTrack, toast, usePlaylists, useStore } from "./api";
 import { ensureAudius } from "./audius";
 
 export type DragPayload =
-  | { kind: "track"; id: number; label: string; from?: { pl: number; idx: number } }
+  | { kind: "track"; id: number; label: string; from?: { pl: number; idx: number }; fromQ?: number }
   | { kind: "qitem"; deck: number; uid: number; label: string }
   | { kind: "audius"; track: AudiusTrack; label: string };
 
@@ -127,9 +128,34 @@ async function dropOnPlaylist(id: number, at: number | null, p: DragPayload) {
   }
 }
 
+/** A song dropped on a row of the AI Queue: moves there (or joins the queue there). */
+async function dropInQueue(at: number, p: DragPayload) {
+  const st = useStore.getState();
+  const list = [...(st.ui?.queue ?? [])];
+  try {
+    if (p.kind === "track" && p.fromQ != null) {
+      if (list[p.fromQ] !== p.id) return; // the queue changed under the drag
+      list.splice(p.fromQ, 1);
+      list.splice(p.fromQ < at ? at - 1 : at, 0, p.id);
+    } else {
+      const id =
+        p.kind === "track" ? p.id : p.kind === "audius" ? await ensureAudius(p.track) : st.ui?.deck_queues[p.deck].find((x) => x.uid === p.uid)?.track_id;
+      if (id == null) return;
+      const was = list.indexOf(id);
+      if (was >= 0) list.splice(was, 1);
+      list.splice(was >= 0 && was < at ? at - 1 : at, 0, id);
+      if (p.kind === "qitem") await api.deckQueueRemove(p.deck, p.uid);
+    }
+    await api.queueSet(list);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
 async function drop(target: string, p: DragPayload) {
   const [kind, d, i] = target.split(":");
   if (kind === "pl") return dropOnPlaylist(Number(d), i != null ? Number(i) : null, p);
+  if (kind === "aiq" && d != null) return dropInQueue(Number(d), p);
   if (kind === "ai" || kind === "aiq") {
     // onto the AI DJ: plays next in the set (or joins the queue when no set is playing);
     // onto AI Queue in the sidebar: to the end of the queue. A song from a deck's Up next moves.
