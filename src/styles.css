@@ -6723,3 +6723,13 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .now-then-row.reveal:hover .now-then-t { color: var(--text); }
 @media (max-height: 820px) { .now-then { display: none; } }
 .xfader:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+
+/* "play eter…" → the songs it could be */
+.song-hints { display: flex; gap: 6px; margin-bottom: 8px; overflow: hidden; }
+.song-hint {
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0;
+  height: 24px; padding: 0 10px; border-radius: 999px; border: 0; cursor: pointer;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text);
+  font: inherit; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.song-hint:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }

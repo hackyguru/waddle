@@ -177,6 +177,18 @@ export function AIPanel() {
     const taken = new Set(mine.map((p) => p.title.slice(3).toLowerCase()));
     return [...mine, ...PRESETS.filter((p) => !taken.has(p.title.toLowerCase()))].slice(0, 4);
   }, [tracks]);
+  // "play eter…": finish the song's name from the library
+  const songHints = useMemo(() => {
+    const m = /^play\s+(.{2,})$/i.exec(text.trim());
+    if (!m) return [];
+    const q = m[1].toLowerCase().replace(/\s+(next|now)$/, "");
+    const exact = tracks.some((t) => t.title.toLowerCase() === q);
+    if (exact) return [];
+    return tracks
+      .filter((t) => t.status === "ok" && !stemPart(t) && t.title.toLowerCase().includes(q))
+      .sort((a, b) => Number(!a.title.toLowerCase().startsWith(q)) - Number(!b.title.toLowerCase().startsWith(q)))
+      .slice(0, 3);
+  }, [text, tracks]);
   // the songs the DJ talks about (on the decks, queued, played) become links into the library
   const songIds = ui
     ? [...ui.engine.decks.map((d) => d.track_id), ...ui.queue, ...ui.history, ...ui.deck_queues.flat().map((q) => q.track_id)].join(",")
@@ -390,12 +402,36 @@ export function AIPanel() {
             )}
           </div>
         )}
+        {songHints.length > 0 && (
+          <div className="song-hints">
+            {songHints.map((t) => (
+              <button
+                key={t.id}
+                className="song-hint"
+                title={t.artist}
+                onClick={() => {
+                  setText(`play ${t.title}${playing ? " next" : ""}`);
+                  document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
+                }}
+              >
+                <Icon name="note" size={11} />
+                {t.title}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="input-wrap">
           <textarea
             placeholder={playing ? "“Play High On Life next”, “more energy”…" : "“Liquid DnB, mellow to rolling”…"}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              // Tab takes the first song suggestion
+              if (e.key === "Tab" && !e.shiftKey && songHints.length) {
+                e.preventDefault();
+                setText(`play ${songHints[0].title}${playing ? " next" : ""}`);
+                return;
+              }
               // Escape leaves the box (the deck keys work again)
               if (e.key === "Escape" && !text) {
                 e.currentTarget.blur();
