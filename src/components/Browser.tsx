@@ -304,6 +304,12 @@ export function Browser() {
   const [multi, setMulti] = useState<number[]>([]);
   const [multiMenu, setMultiMenu] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => setMulti([]), [view]);
+  useEffect(() => {
+    if (!multi.length) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector(".modal-bg, .stem-menu, .pal-bg") && setMulti([]);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [multi.length]);
   const [match, setMatch] = useState<{ bpm: boolean; key: boolean }>({ bpm: false, key: false });
   const bodyRef = useRef<HTMLDivElement>(null);
   const playlists = usePlaylists((s) => s.list);
