@@ -845,7 +845,7 @@ export function Browser() {
               {pl.name} ·{" "}
             </b>
           )}
-          {rows.length} tracks
+          {rows.length} {rows.length === 1 ? "track" : "tracks"}
           {view !== "collection" && rows.length > 1 && <span className="count-len"> · {totalLen(rows, true)}</span>}
         </div>
         {view === "history" && rows.length > 0 && (
