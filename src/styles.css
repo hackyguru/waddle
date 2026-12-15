@@ -6568,3 +6568,16 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   width: auto;
   padding: 3px 8px;
 }
+
+/* knobs and faders show where the keyboard is (Tab), not after a click */
+.knob:focus-visible,
+.vfader:focus-visible,
+[role="slider"]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.knob:focus:not(:focus-visible),
+.vfader:focus:not(:focus-visible) {
+  outline: none;
+}
