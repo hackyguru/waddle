@@ -6508,3 +6508,63 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
   margin: 0 1px;
   box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.15);
 }
+
+/* tap tempo */
+.tap-tempo {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tap-title {
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stem-menu .tap-pad {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  height: 64px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  font-weight: 600;
+}
+.stem-menu .tap-pad.on {
+  animation: tap-flash 0.25s ease-out;
+}
+@keyframes tap-flash {
+  from {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    border-color: var(--accent);
+  }
+}
+.tap-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tap-row input {
+  width: 64px;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 4px 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.tap-row .dim2 {
+  font-size: 11px;
+  margin-right: auto;
+}
+.stem-menu .tap-row .chip {
+  width: auto;
+  padding: 3px 8px;
+}

@@ -6,6 +6,7 @@ import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout } from "../lib/layout";
 import { ActBtn, Hl, Icon, Popover, pressable, type IconName } from "./ui";
+import { TapTempo } from "./TapTempo";
 import { api, bpmClose, camelotCompatible, hardMix, smoothOrder, fmtTime, livePos, importFilesDialog, importFolderDialog, exportPlaylist, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
@@ -582,6 +583,7 @@ export function Browser() {
     return `Around ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
   };
   const [menu, setMenu] = useState<{ t: Track; idx: number; x: number; y: number } | null>(null);
+  const [tapFor, setTapFor] = useState<{ t: Track; x: number; y: number } | null>(null);
   const hlWords = useMemo(() => plainWords(search), [search]);
   // a song that failed analysis: why (shown in its menu)
   const [problem, setProblem] = useState<string | null>(null);
@@ -1084,6 +1086,7 @@ export function Browser() {
           })}
         </Popover>
       )}
+      {tapFor && <TapTempo t={tapFor.t} x={tapFor.x} y={tapFor.y} onClose={() => setTapFor(null)} />}
       {menu && (
         <Popover x={menu.x} y={menu.y} width={260} onClose={() => setMenu(null)}>
           <div className="sm-title">
@@ -1197,9 +1200,13 @@ export function Browser() {
                     Add to the AI queue
                   </button>
                 )}
+                <div className="sm-sep" />
+                <button onClick={run(() => setTapFor({ t, x: menu.x, y: menu.y }))}>
+                  <Icon name="clock" />
+                  Set the tempo…<small>Tap along or type it</small>
+                </button>
                 {t.bpm != null && (
                   <>
-                    <div className="sm-sep" />
                     <button onClick={run(() => api.setTrackBpm(t.id, t.bpm! < 110 ? t.bpm! * 2 : t.bpm! / 2))}>
                       <Icon name="gauge" />
                       Fix tempo (½× / 2×)<small>
