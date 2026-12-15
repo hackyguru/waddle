@@ -18,7 +18,7 @@ pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle
 
 ## Website
 
-The landing page is a Next.js app in `web/` (`cd web && pnpm install && pnpm dev`). On Vercel, set the project's **Root Directory** to `web`.
+The landing page is a Next.js app in `web/` (`cd web && pnpm install && pnpm dev`, then http://localhost:3000/waddle). On Vercel, set the project's **Root Directory** to `web`. It is served at hackyguru.com/waddle, which the main site forwards to this project with a rewrite.
 
 ## Play this next
 

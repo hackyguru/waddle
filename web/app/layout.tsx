@@ -1,26 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, Unbounded } from "next/font/google";
+import { Navbar } from "@/components/Navbar";
 import "./globals.css";
 
-const display = Unbounded({ subsets: ["latin"], variable: "--display" });
-const body = Instrument_Sans({ subsets: ["latin"], variable: "--body" });
-
-const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-
 export const metadata: Metadata = {
-  metadataBase: new URL(host ? `https://${host}` : "http://localhost:3000"),
-  title: "Waddle: an AI DJ for your own music",
-  description: "Describe the set you want. Waddle picks songs from your library, plans every transition and mixes them on the beat.",
-  openGraph: { type: "website", siteName: "Waddle" },
-  twitter: { card: "summary_large_image" },
+  metadataBase: new URL("https://www.hackyguru.com"),
+  alternates: { canonical: "/waddle" },
+  title: "waddle | an ai dj for your own music",
+  description: "Name the vibe. Waddle picks songs from your library, plans every transition and plays them on the beat.",
+  openGraph: { type: "website", siteName: "hackyguru", url: "/waddle" },
+  twitter: { card: "summary_large_image", creator: "@hackyguru" },
 };
 
-export const viewport: Viewport = { themeColor: "#eef3f5" };
+export const viewport: Viewport = { themeColor: "#121212", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
-      <body>{children}</body>
+    <html lang="en">
+      <body>
+        <Navbar />
+        {children}
+      </body>
     </html>
   );
 }

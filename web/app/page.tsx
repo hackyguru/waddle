@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { CopyCommands } from "@/components/CopyCommands";
 import { MixDemo } from "@/components/MixDemo";
+import { Scramble } from "@/components/Scramble";
 import shot from "./app.jpg";
 
 const REPO = "https://github.com/hackyguru/waddle";
@@ -26,84 +27,77 @@ cd waddle
 pnpm install
 pnpm tauri dev`;
 
+function Title({ children }: { children: string }) {
+  return (
+    <h2>
+      <span aria-hidden="true">{"//"}</span>
+      {children}
+    </h2>
+  );
+}
+
 export default function Home() {
   return (
-    <>
-      <header className="nav wrap">
-        <a className="brand" href="#top">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/penguin.svg" alt="" width={34} height={34} />
-          Waddle
-        </a>
-        <nav>
-          <a href="#ask">What to ask</a>
-          <a href="#install">Install</a>
-          <a href={REPO}>GitHub</a>
-        </nav>
-      </header>
+    <main>
+      <section className="wrap hero">
+        <h1>
+          <Scramble text="waddle" />
+        </h1>
+        <p className="lead">an ai dj for the music you already own. name the vibe, and it picks the songs, plans every transition and plays them on the beat.</p>
+        <div className="actions">
+          <a className="btn main" href="#install">
+            Install on your Mac
+          </a>
+          <a className="btn" href={REPO}>
+            GitHub
+          </a>
+        </div>
+      </section>
 
-      <main id="top">
-        <section className="hero">
-          <div className="wrap hero-copy">
-            <h1>
-              <span>Name the vibe.</span> <span>Waddle mixes it.</span>
-            </h1>
-            <div className="hero-side">
-              <p>An AI DJ for the music you already own. Describe a set, and it picks the songs, plans every transition and plays them on the beat.</p>
-              <a className="btn" href="#install">
-                Install on your Mac
-              </a>
-            </div>
-          </div>
-          <MixDemo />
-        </section>
+      <MixDemo />
 
-        <section className="wrap shot">
-          <Image src={shot} alt="Waddle mid-set: Harbour Lights blending into Paper Moons, with the song library below and the AI DJ chat on the right" sizes="(max-width: 1280px) 100vw, 1240px" placeholder="blur" />
-        </section>
+      <section className="wrap">
+        <div className="shot">
+          <Image src={shot} alt="Waddle mid-set: Harbour Lights blending into Paper Moons, with the song library below and the AI DJ chat on the right" sizes="(max-width: 1280px) 100vw, 1184px" placeholder="blur" />
+        </div>
+      </section>
 
-        <section className="wrap" id="ask">
-          <h2>Ask like you’d ask a friend</h2>
-          <ul className="asks">
-            {ASKS.map(([ask, result]) => (
-              <li key={ask}>
-                <q>{ask}</q>
-                <p>{result}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+      <section className="wrap" id="ask">
+        <Title>what to ask</Title>
+        <ul className="cards">
+          {ASKS.map(([ask, result]) => (
+            <li key={ask}>
+              <h3>“{ask}”</h3>
+              <p>{result}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-        <section className="night">
-          <div className="wrap">
-            <h2>Or keep your hands on the decks</h2>
-            <dl className="hands">
-              {HANDS.map(([name, text]) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd>{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </section>
+      <section className="wrap">
+        <Title>hands on the decks</Title>
+        <ul className="cards three">
+          {HANDS.map(([name, text]) => (
+            <li key={name}>
+              <h3>{name}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-        <section className="wrap install" id="install">
+      <section className="wrap install" id="install">
+        <Title>install</Title>
+        <div className="install-row">
           <div>
-            <h2>Run it on your Mac</h2>
-            <p>Waddle is an early version that you build from source. You need Rust, Node 20 or newer, and pnpm.</p>
+            <p>Waddle is an early version that you build from source. You need a Mac with Rust, Node 20 or newer, and pnpm.</p>
             <p>
               The AI DJ uses your own <a href="https://claude.com/claude-code">Claude Code</a> login, so there’s no API key to set up.
             </p>
           </div>
           <CopyCommands text={COMMANDS} />
-        </section>
-      </main>
-
-      <footer className="wrap foot">
-        <span>Waddle</span>
-        <a href={REPO}>Source on GitHub</a>
-      </footer>
-    </>
+        </div>
+      </section>
+    </main>
   );
 }

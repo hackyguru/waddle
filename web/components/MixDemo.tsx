@@ -7,9 +7,10 @@ const MIN = 3;
 const MAX = 14;
 const LEAD = 2;
 
-const BLUE = "#0a9be0";
-const PINK = "#ec4d9c";
-const GHOST = "rgba(12, 18, 24, 0.09)";
+// grey until it plays, then the colours of the two decks
+const REST = ["#d4d4d8", "#85858f"];
+const LIVE = ["#38bdf8", "#f472b6"];
+const GHOST = "rgba(255, 255, 255, 0.07)";
 
 export function MixDemo() {
   const [flag, setFlag] = useState(6);
@@ -76,10 +77,10 @@ export function MixDemo() {
         g.fillStyle = GHOST;
         g.fillRect(x, mid - 1 - a, 2.5, a);
         g.fillRect(x, mid + 1, 2.5, b);
-        g.globalAlpha = head != null && bar < head ? 0.38 : 1;
-        g.fillStyle = BLUE;
+        g.globalAlpha = head != null && bar < head ? 0.35 : 1;
+        g.fillStyle = (head != null ? LIVE : REST)[0];
         g.fillRect(x, mid - 1 - a * l.a, 2.5, a * l.a);
-        g.fillStyle = PINK;
+        g.fillStyle = (head != null ? LIVE : REST)[1];
         g.fillRect(x, mid + 1, 2.5, b * l.b);
       }
       g.globalAlpha = 1;
@@ -152,7 +153,7 @@ export function MixDemo() {
       <div className={playing ? "strip on" : "strip"}>
         <div className="bird" ref={bird} aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/penguin.svg" alt="" draggable={false} />
+          <img src="/waddle/penguin.svg" alt="" draggable={false} />
         </div>
         <canvas ref={canvas} aria-hidden="true" />
         <div className="flag" style={{ left: pct(flag) }} aria-hidden="true">
@@ -171,7 +172,7 @@ export function MixDemo() {
         />
       </div>
       <div className="wrap mix-bar">
-        <button className="play" onClick={playing ? stop : start} disabled={!ready}>
+        <button className="btn main play" onClick={playing ? stop : start} disabled={!ready}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d={playing ? "M3 3h10v10H3z" : "M4 2l10 6-10 6z"} fill="currentColor" />
           </svg>
