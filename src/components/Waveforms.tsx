@@ -285,6 +285,20 @@ export function OverviewWave({ deck }: { deck: number }) {
       }
       ctx.fillStyle = "rgba(13,13,16,0.55)";
       ctx.fillRect(0, 0, Math.max(0, X(pos)), wh);
+    } else {
+      // still decoding: a soft shimmer where the waveform will be
+      const phase = (performance.now() / 1200) % 1;
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      const c = THEME.bands[deck][1];
+      g.addColorStop(Math.max(0, phase - 0.25), "rgba(255,255,255,0.03)");
+      g.addColorStop(phase, c + "40");
+      g.addColorStop(Math.min(1, phase + 0.25), "rgba(255,255,255,0.03)");
+      ctx.fillStyle = g;
+      const bw = Math.round(3 * dpr);
+      for (let x = 0; x < w; x += bw * 2) {
+        const hh = mid * (0.25 + 0.2 * Math.sin(x * 0.013) * Math.sin(x * 0.0041));
+        ctx.fillRect(x, mid - hh, bw, hh * 2);
+      }
     }
     if (an) {
       const barSec = (4 * 60) / an.bpm;
