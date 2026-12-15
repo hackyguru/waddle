@@ -81,7 +81,7 @@ function SetFlow() {
         <span
           key={`${t.id}-${i}`}
           className={`sf-dot ${i === nowAt ? "now" : nowAt >= 0 && i < nowAt ? "past" : ""}`}
-          style={{ left: `${(x(i) / W) * 100}%`, top: y(t.energy!) }}
+          style={{ left: `${(x(i) / W) * 100}%`, top: `${(y(t.energy!) / H) * 100}%` }}
           title={`${t.title} · energy ${t.energy!.toFixed(1)}${t.bpm ? ` · ${t.bpm.toFixed(0)} BPM` : ""}`}
         />
       ))}
