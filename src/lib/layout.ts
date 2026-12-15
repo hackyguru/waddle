@@ -11,6 +11,8 @@ type Layout = {
   elapsed: boolean;
   /** shorter library rows */
   compact: boolean;
+  /** docked AI panel width in px; null = automatic */
+  aiW: number | null;
 };
 
 const KEY = "waddle.layout";
@@ -18,9 +20,9 @@ const KEY = "waddle.layout";
 function load(): Layout {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null, lib: v.lib !== false, elapsed: v.elapsed === true, compact: v.compact === true };
+    return { waves: v.waves !== false, lowerH: typeof v.lowerH === "number" ? v.lowerH : null, lib: v.lib !== false, elapsed: v.elapsed === true, compact: v.compact === true, aiW: typeof v.aiW === "number" ? v.aiW : null };
   } catch {
-    return { waves: true, lowerH: null, lib: true, elapsed: false, compact: false };
+    return { waves: true, lowerH: null, lib: true, elapsed: false, compact: false, aiW: null };
   }
 }
 
@@ -28,7 +30,7 @@ export const useLayout = create<Layout>(() => load());
 
 useLayout.subscribe((s) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH, lib: s.lib, elapsed: s.elapsed, compact: s.compact }));
+    localStorage.setItem(KEY, JSON.stringify({ waves: s.waves, lowerH: s.lowerH, lib: s.lib, elapsed: s.elapsed, compact: s.compact, aiW: s.aiW }));
   } catch {
     /* storage unavailable: the layout just isn't remembered */
   }

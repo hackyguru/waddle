@@ -6426,3 +6426,9 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .deck-wave:hover .wave-zoom, .wave-zoom:focus-within { opacity: 1; }
 .wave-zoom button { border: 0; border-radius: 6px; background: rgba(12, 12, 14, 0.78); backdrop-filter: blur(6px); height: 20px; }
 .wave-zoom button:hover:not(:disabled) { background: rgba(40, 40, 46, 0.9); }
+/* docked AI panel: width set by its splitter */
+.workspace > .ai-panel { flex-basis: var(--ai-w, clamp(340px, 24vw, 440px)) !important; }
+.splitter.v { height: auto; width: 10px; margin: 0 -9px; cursor: col-resize; align-self: stretch; }
+.splitter.v::after { left: 3px; top: 50%; width: 4px; height: 44px; margin: -22px 0 0; }
+.splitter.v.dragging::after { width: 4px; height: 72px; margin: -36px 0 0 0; }
+.deck-stats .tempo { white-space: nowrap; }

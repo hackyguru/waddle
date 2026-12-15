@@ -1,6 +1,6 @@
 import { KeysHelp, useDeckKeys } from "./components/Keys";
 import { Palette, usePalette } from "./components/Palette";
-import { useEffect, useState, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { api, toast, importMusic, useArtwork, usePlaylists, useStore } from "./lib/api";
@@ -256,6 +256,16 @@ function useWide(px: number) {
   return on;
 }
 
+function useWinW() {
+  const [w, setW] = useState(window.innerWidth);
+  useEffect(() => {
+    const f = () => setW(window.innerWidth);
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+  return w;
+}
+
 function useWinH() {
   const [h, setH] = useState(window.innerHeight);
   useEffect(() => {
@@ -310,6 +320,38 @@ function Splitter() {
       onPointerDown={drag}
       onDoubleClick={() => useLayout.setState({ lowerH: null })}
       title="Drag to resize the library · double-click to reset"
+    />
+  );
+}
+
+/** Drag the docked AI panel's edge to make it wider or narrower; double-click for automatic. */
+function AISplitter() {
+  const drag = (e: RPointerEvent<HTMLDivElement>) => {
+    const panel = document.querySelector<HTMLElement>(".workspace > .ai-panel");
+    if (!panel) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = panel.getBoundingClientRect().width;
+    const el = e.currentTarget;
+    const move = (ev: PointerEvent) => {
+      const max = Math.round(window.innerWidth * 0.45);
+      useLayout.setState({ aiW: Math.round(Math.max(300, Math.min(max, w0 + (x0 - ev.clientX)))) });
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.classList.remove("dragging");
+    };
+    el.classList.add("dragging");
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+  return (
+    <div
+      className="splitter v"
+      onPointerDown={drag}
+      onDoubleClick={() => useLayout.setState({ aiW: null })}
+      title="Drag to resize the AI panel · double-click to reset"
     />
   );
 }
@@ -460,6 +502,8 @@ export default function App() {
   const lib = useLayout((s) => s.lib);
   // a height saved on a bigger screen must still leave the decks room in this window
   const winH = useWinH();
+  const aiW = useLayout((s) => s.aiW);
+  const winW = useWinW();
   const lowerH = savedLowerH != null ? Math.max(190, Math.min(savedLowerH, winH - 340)) : null;
   return (
     <div className="app">
@@ -467,7 +511,7 @@ export default function App() {
       <SamplerPanel />
       <Palette />
       <KeysHelp />
-      <div className="workspace">
+      <div className="workspace" style={aiW != null ? ({ "--ai-w": `${Math.min(aiW, Math.round(winW * 0.45))}px` } as CSSProperties) : undefined}>
         <div className="main">
           {waves && (
             <div className="waves">
@@ -492,6 +536,7 @@ export default function App() {
             </button>
           )}
         </div>
+        {docked && <AISplitter />}
         {docked && <AIPanel />}
       </div>
       <ConnectModal />
