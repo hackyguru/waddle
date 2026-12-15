@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { setTempoRange } from "./DeckPerf";
 import { ACCENTS, useAppearance } from "../lib/appearance";
 import { useLayout, ZOOMS } from "../lib/layout";
 import { Icon, pressable, type IconName } from "./ui";
-import { api, ControllerStatus, DeviceInfo, importFolderDialog, importMusic, MidiAction, Settings, toast, useStore } from "../lib/api";
+import { api, ControllerStatus, DeviceInfo, importFolderDialog, importMusic, MidiAction, nSongs, Settings, stemPart, toast, useStore } from "../lib/api";
 
 type Tab = "audio" | "controller" | "mixing" | "library" | "ai" | "look" | "about";
 
@@ -34,6 +34,43 @@ const LEARNABLE: [MidiAction, string, boolean][] = [
 
 function pairLabel(p: [number, number] | null) {
   return p ? `${p[0] + 1}–${p[1] + 1}` : "Off";
+}
+
+/** How big the library is, and whether anything failed to analyze. */
+function LibraryStats() {
+  const tracks = useStore((s) => s.tracks);
+  const st = useMemo(() => {
+    const songs = tracks.filter((t) => !stemPart(t));
+    const secs = songs.reduce((a, t) => a + (t.duration || 0), 0);
+    return {
+      n: songs.length,
+      h: Math.floor(secs / 3600),
+      m: Math.round((secs % 3600) / 60),
+      failed: songs.filter((t) => t.status === "error").length,
+      waiting: songs.filter((t) => t.status !== "ok" && t.status !== "error").length,
+    };
+  }, [tracks]);
+  if (!st.n) return null;
+  return (
+    <Row label="In the library">
+      <span className="dim">
+        {nSongs(st.n)} · {st.h ? `${st.h} h ${st.m} min` : `${st.m} min`}
+        {st.waiting ? ` · ${st.waiting} analyzing` : ""}
+      </span>
+      {st.failed > 0 && (
+        <button
+          className="btn small"
+          onClick={() => {
+            useStore.getState().setShowPrefs(false);
+            useLayout.setState({ lib: true });
+            useStore.setState({ view: "collection", search: "is:failed" });
+          }}
+        >
+          {st.failed} failed — show
+        </button>
+      )}
+    </Row>
+  );
 }
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -404,6 +441,7 @@ export function Preferences() {
                   </button>
                 )}
               </Row>
+              <LibraryStats />
               <h3>Analysis</h3>
               <Row label="BPM range" hint="DnB crates: 140–190">
                 <input type="number" value={draft.library.bpm_min} onChange={(e) => set((d) => void (d.library.bpm_min = Number(e.target.value)))} />
