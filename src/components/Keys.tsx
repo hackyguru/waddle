@@ -22,6 +22,7 @@ export const SHORTCUTS: [string, string][] = [
   ["1–5", "Rate the selected song (0 clears)"],
   ["H", "Hide / show the library"],
   ["⌘K", "Search songs and actions"],
+  ["⌘F", "Search the library"],
   ["⌘,", "Preferences"],
   ["?", "These shortcuts"],
 ];
@@ -57,6 +58,20 @@ export function useDeckKeys() {
     const down = (e: KeyboardEvent) => {
       // with ⌘ / Ctrl held macOS never sends the letter's keyup: let go of any held cue now
       if (e.key === "Meta" || e.key === "Control") releaseAll();
+      // ⌘F: the library search
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.code === "KeyF" && !overlayOpen()) {
+        e.preventDefault();
+        useLayout.setState({ lib: true });
+        const st = useStore.getState();
+        if (st.view === "audius") st.setView("collection");
+        // after the library has had a chance to appear
+        setTimeout(() => {
+          const el = document.querySelector<HTMLInputElement>(".browser-bar .search");
+          el?.focus();
+          el?.select();
+        }, 30);
+        return;
+      }
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (useKeysHelp.getState().open) {
         if (e.key === "Escape" || e.key === "?") {
