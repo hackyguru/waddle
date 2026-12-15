@@ -116,20 +116,39 @@ function Meter({ level }: { level: number }) {
 
 function VFader({ value, onChange, ai }: { value: number; onChange: (v: number) => void; ai?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const set = (clientY: number) => {
+  // grabbing the cap drags it from where it is; clicking the track jumps there
+  const grab = useRef(0);
+  const at = (clientY: number) => {
     const r = ref.current!.getBoundingClientRect();
-    onChange(Math.max(0, Math.min(1, 1 - (clientY - r.top) / r.height)));
+    return 1 - (clientY - r.top) / r.height;
   };
+  const set = (v: number) => onChange(Math.max(0, Math.min(1, v)));
   return (
     <div
       className="vfader"
       data-ai={ai}
       ref={ref}
+      role="slider"
+      tabIndex={0}
+      aria-valuemin={0}
+      aria-valuemax={1}
+      aria-valuenow={Math.round(value * 100) / 100}
+      title="Double-click: full"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
-        set(e.clientY);
+        const onCap = (e.target as HTMLElement).classList.contains("vfader-cap");
+        grab.current = onCap ? at(e.clientY) - value : 0;
+        if (!onCap) set(at(e.clientY));
       }}
-      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(e.clientY)}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && set(at(e.clientY) - grab.current)}
+      onDoubleClick={() => set(1)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 0.01 : 0.05;
+        if (e.key === "ArrowUp" || e.key === "ArrowRight") set(value + step);
+        else if (e.key === "ArrowDown" || e.key === "ArrowLeft") set(value - step);
+        else return;
+        e.preventDefault();
+      }}
     >
       <div className="vfader-track" />
       <div className="vfader-cap" style={{ bottom: `calc(${value * 100}% - 6px)` }} />

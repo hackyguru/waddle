@@ -597,7 +597,7 @@ export function Browser() {
   // ↑ ↓ walk the list (from the search box too), ⏎ loads the song like a double-click
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const body = bodyRef.current;
       if (!body || !body.offsetParent || overlayOpen() || !rows.length) return;
       const el = e.target as HTMLElement | null;
