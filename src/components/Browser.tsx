@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
+import { beginDrag, queuePlaylist, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
@@ -323,6 +323,17 @@ export function Sidebar() {
                   >
                     <Icon name="sparkles" />
                     Edit rules
+                  </button>
+                )}
+                {p.tracks.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setPlMenu(null);
+                      queuePlaylist(p.id);
+                    }}
+                  >
+                    <Icon name="queueAdd" />
+                    Add to the AI queue
                   </button>
                 )}
                 {p.tracks.length > 0 && (
