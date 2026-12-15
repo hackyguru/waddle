@@ -658,6 +658,19 @@ export function Browser() {
                   <div className="empty-title">Your crate is empty</div>
                   <div>Drop music here to import</div>
                 </>
+              ) : search || match.bpm || match.key ? (
+                <>
+                  <div>No matches</div>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      setSearch("");
+                      setMatch({ bpm: false, key: false });
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </>
               ) : view === "queue" ? (
                 <div>Nothing queued</div>
               ) : pl && !pl.smart && !pl.tracks.length ? (
