@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry } from "../lib/api";
+import { api, fmtTime, revealSong as reveal, toast, trackName, useArtwork, useStore, type LogEntry, type Track } from "../lib/api";
 import { Icon } from "./ui";
 import { useDropOver } from "../lib/drag";
 import { MixCountdown } from "./Mixer";
@@ -127,6 +127,33 @@ export function AIPanel() {
   const [text, setText] = useState("");
   const feed = useRef<HTMLDivElement>(null);
   const blocks = useMemo(() => toBlocks(log), [log]);
+  // the songs the DJ talks about (on the decks, queued, played) become links into the library
+  const songIds = ui
+    ? [...ui.engine.decks.map((d) => d.track_id), ...ui.queue, ...ui.history, ...ui.deck_queues.flat().map((q) => q.track_id)].join(",")
+    : "";
+  const songRe = useMemo(() => {
+    const ts = new Map<string, Track>();
+    for (const id of songIds.split(",")) {
+      const t = byId.get(Number(id));
+      if (t && t.title.trim().length >= 4) ts.set(t.title.trim().toLowerCase(), t);
+    }
+    if (!ts.size) return null;
+    const alts = [...ts.keys()].sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return { re: new RegExp(`(${alts.join("|")})`, "gi"), ts };
+  }, [songIds, byId]);
+  const linked = (text: string) => {
+    if (!songRe) return text;
+    return text.split(songRe.re).map((part, i) => {
+      const t = i % 2 ? songRe.ts.get(part.toLowerCase()) : undefined;
+      return t ? (
+        <span key={i} className="song-link" title="Find it in the library" onClick={() => reveal(t)}>
+          {part}
+        </span>
+      ) : (
+        part
+      );
+    });
+  };
 
   useEffect(() => {
     // before the first message the welcome sits at the top; don't scroll it away
@@ -238,7 +265,7 @@ export function AIPanel() {
           if (b.t === "you" || b.t === "ai")
             return (
               <div key={i} className={`bubble ${b.t}`} title={hhmm(b.e.ts)}>
-                {b.e.text}
+                {b.t === "ai" ? linked(b.e.text) : b.e.text}
               </div>
             );
           if (b.t === "say")
@@ -247,7 +274,7 @@ export function AIPanel() {
                 <span className="say-mark">
                   <Icon name="note" size={12} />
                 </span>
-                <span>{b.e.text}</span>
+                <span>{linked(b.e.text)}</span>
               </div>
             );
           if (b.t === "error")
@@ -261,7 +288,7 @@ export function AIPanel() {
             );
           return (
             <div key={i} className={`ev ${"now" in b && b.now ? "now" : ""}`}>
-              <span className="ev-text">{b.e.text.replace(/^[▶■] /, "")}</span>
+              <span className="ev-text">{linked(b.e.text.replace(/^[▶■] /, ""))}</span>
               <span className="ev-time">{hhmm(b.e.ts)}</span>
             </div>
           );

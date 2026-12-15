@@ -6581,3 +6581,15 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .vfader:focus:not(:focus-visible) {
   outline: none;
 }
+
+/* song names in the AI's words: click to find them in the library */
+.song-link {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
+  text-underline-offset: 3px;
+}
+.song-link:hover {
+  color: var(--accent-text);
+  text-decoration-color: currentColor;
+}
