@@ -9,6 +9,7 @@ import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
 import { Icon, Popover, pressable } from "./ui";
 import { KeyWheel } from "./KeyWheel";
+import { SongInfo } from "./SongInfo";
 import { LoopFades, LyricsPanel } from "./Lyrics";
 
 /** Bar numbers in the part badge: "28" on a bar line, "28.25" a beat past it (edges dragged by beats). */
@@ -333,6 +334,7 @@ export function Deck({ deck }: { deck: number }) {
   const [mixMenu, setMixMenu] = useState<{ x: number; y: number } | null>(null);
   const [grid, setGrid] = useState<{ x: number; y: number } | null>(null);
   const [songMenu, setSongMenu] = useState<{ x: number; y: number } | null>(null);
+  const [info, setInfo] = useState<{ x: number; y: number } | null>(null);
   const playlists = usePlaylists((s) => s.list);
   const other = ui?.engine.decks[1 - deck];
   const canMix = !!d?.track_id && !!other?.playing && !tr;
@@ -620,6 +622,17 @@ export function Deck({ deck }: { deck: number }) {
               Show in Finder
             </button>
           )}
+          {byId.get(songIdOf(track))?.path.startsWith("/") && (
+            <button
+              onClick={() => {
+                setSongMenu(null);
+                setInfo(songMenu);
+              }}
+            >
+              <Icon name="pencil" />
+              Edit info…
+            </button>
+          )}
           {playlists.some((p) => !p.smart) && <div className="sm-sep" />}
           {playlists
             .filter((p) => !p.smart)
@@ -642,6 +655,7 @@ export function Deck({ deck }: { deck: number }) {
             ))}
         </Popover>
       )}
+      {info && track && byId.get(songIdOf(track)) && <SongInfo t={byId.get(songIdOf(track))!} x={info.x} y={info.y} onClose={() => setInfo(null)} />}
       {grid && d?.track_id != null && <GridPanel deck={deck} x={grid.x} y={grid.y} onClose={() => setGrid(null)} />}
       {lyrics && <LyricsPanel deck={deck} x={lyrics.x} y={lyrics.y} onClose={() => setLyrics(null)} />}
     </div>
