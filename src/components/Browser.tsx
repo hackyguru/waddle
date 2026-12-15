@@ -1327,14 +1327,14 @@ export function Browser() {
                 )}
                 <button onClick={run(() => setTapFor({ t, x: menu.x, y: menu.y }))}>
                   <Icon name="clock" />
-                  Set the tempo…<small>Tap along or type it</small>
+                  Set the tempo…
                 </button>
                 {t.bpm != null && (
                   <>
                     <button onClick={run(() => api.setTrackBpm(t.id, t.bpm! < 110 ? t.bpm! * 2 : t.bpm! / 2))}>
                       <Icon name="gauge" />
                       Fix tempo (½× / 2×)<small>
-                        {t.bpm.toFixed(1)} → {(t.bpm < 110 ? t.bpm * 2 : t.bpm / 2).toFixed(1)} BPM, if it was detected at half or double speed
+                        {t.bpm.toFixed(1)} → {(t.bpm < 110 ? t.bpm * 2 : t.bpm / 2).toFixed(1)} BPM
                       </small>
                     </button>
                   </>
