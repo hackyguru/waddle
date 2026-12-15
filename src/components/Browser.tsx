@@ -5,11 +5,13 @@ import { beginDrag, sendToDeck, useDrag, useDropOver } from "../lib/drag";
 import { isAudius, stemPart } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
+import { useLayout } from "../lib/layout";
 import { ActBtn, Icon, Popover, pressable } from "./ui";
 import { api, bpmClose, camelotCompatible, fmtTime, IMPORT_EXTENSIONS, importMusic, toast, Track, usePlaylists, useStore, View } from "../lib/api";
 import { SmartEditor } from "./Playlists";
 
-const ROW_H = 26;
+/** Library row height: compact rows fit more songs (Preferences › Appearance). */
+const rowH = () => (useLayout.getState().compact ? 22 : 26);
 const SIDE_ICONS = { collection: "folder", queue: "sparkles", history: "check", audius: "headphones" } as const;
 
 type SortKey = "title" | "artist" | "genre" | "bpm" | "camelot" | "energy" | "duration" | "rating";
@@ -358,6 +360,7 @@ export function Browser() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const compact = useLayout((s) => s.compact);
   const [selected, setSelected] = useState<number | null>(null);
   // which row of the list is selected (the same song can be in a list twice)
   const selRow = useRef(-1);
@@ -438,9 +441,9 @@ export function Browser() {
         selRow.current = next;
         const el = bodyRef.current;
         if (el) {
-          const top = next * ROW_H;
+          const top = next * rowH();
           if (top < el.scrollTop) el.scrollTop = top;
-          else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight;
+          else if (top + rowH() > el.scrollTop + el.clientHeight) el.scrollTop = top + rowH() - el.clientHeight;
         }
       }),
       listen<number>("midi://load", (e) => {
@@ -457,8 +460,8 @@ export function Browser() {
     return () => subs.forEach((p) => p.then((u) => u()));
   }, []);
 
-  const start = Math.max(0, Math.floor(scrollTop / ROW_H) - 5);
-  const end = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_H) + 5);
+  const start = Math.max(0, Math.floor(scrollTop / rowH()) - 5);
+  const end = Math.min(rows.length, Math.ceil((scrollTop + height) / rowH()) + 5);
 
   const header = (key: SortKey, label: string, cls = "") => (
     <div
@@ -493,7 +496,7 @@ export function Browser() {
       setSelected(reveal);
       selRow.current = i;
       setMulti([]);
-      if (body) body.scrollTop = Math.max(0, i * ROW_H - body.clientHeight / 2 + ROW_H / 2);
+      if (body) body.scrollTop = Math.max(0, i * rowH() - body.clientHeight / 2 + rowH() / 2);
     }
     useStore.setState({ reveal: null });
   }, [reveal, rows, match]);
@@ -531,9 +534,9 @@ export function Browser() {
       setSelected(rows[next].id);
       selRow.current = next;
       setMulti([]);
-      const top = next * ROW_H;
+      const top = next * rowH();
       if (top < body.scrollTop) body.scrollTop = top;
-      else if (top + ROW_H > body.scrollTop + body.clientHeight) body.scrollTop = top + ROW_H - body.clientHeight;
+      else if (top + rowH() > body.scrollTop + body.clientHeight) body.scrollTop = top + rowH() - body.clientHeight;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -619,7 +622,7 @@ export function Browser() {
         {view === "history" && rows.length > 0 && <NewSetBtn />}
       </div>
       {(view === "queue" || view === "history") && <SetFlow />}
-      <div className="table">
+      <div className={`table ${compact ? "compact" : ""}`}>
         <div className="tr thead">
           <div className={`th idx ${view === "history" && historyAt ? "at" : ""}`}>{view === "history" && historyAt ? "Time" : "#"}</div>
           {header("title", "Title", "grow")}
@@ -655,7 +658,7 @@ export function Browser() {
               )}
             </div>
           )}
-          <div style={{ height: rows.length * ROW_H, position: "relative" }}>
+          <div style={{ height: rows.length * rowH(), position: "relative" }}>
             {rows.slice(start, end).map((t, i) => {
               const idx = start + i;
               const src = srcIdx[idx];
@@ -670,7 +673,7 @@ export function Browser() {
                 <div
                   key={`${t.id}-${idx}`}
                   className={`tr ${selected === t.id || multi.includes(t.id) ? "sel" : ""} ${playing ? "playing" : ""} ${t.status !== "ok" ? "pending" : ""} ${wasPlayed ? "was-played" : ""} ${manualPl && dragOver === `pl:${plId}:${src}` ? "drop-target" : ""}`}
-                  style={{ position: "absolute", top: idx * ROW_H, left: 0, right: 0, height: ROW_H }}
+                  style={{ position: "absolute", top: idx * rowH(), left: 0, right: 0, height: rowH() }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {
                       const base = multi.length ? multi : selected != null ? [selected] : [];

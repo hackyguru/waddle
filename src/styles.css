@@ -6418,3 +6418,6 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 }
 .welcome-connect:hover { background: var(--accent-hi); }
 .welcome-connect { margin: 12px 0 16px; }
+/* compact library rows */
+.table.compact .tr:not(.thead) .td { line-height: 22px; font-size: 12px; }
+.table.compact .rbtn { height: 18px; }

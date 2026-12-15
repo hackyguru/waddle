@@ -472,6 +472,7 @@ function About() {
 function Appearance() {
   const accent = useAppearance((s) => s.accent);
   const waves = useLayout((s) => s.waves);
+  const compact = useLayout((s) => s.compact);
   return (
     <>
       <h3>Look</h3>
@@ -497,6 +498,9 @@ function Appearance() {
       </Row>
       <Row label="Big waveforms">
         <Toggle on={waves} onChange={(v) => useLayout.setState({ waves: v })} />
+      </Row>
+      <Row label="Compact library">
+        <Toggle on={compact} onChange={(v) => useLayout.setState({ compact: v })} />
       </Row>
     </>
   );
