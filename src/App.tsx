@@ -3,6 +3,7 @@ import { Palette, usePalette } from "./components/Palette";
 import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import { SamplerPanel, useSamplerOpen } from "./components/Sampler";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, toast, importMusic, useArtwork, usePlaylists, useStore } from "./lib/api";
 import { ScrollingWave } from "./components/Waveforms";
 import { Deck } from "./components/Deck";
@@ -496,8 +497,26 @@ function Toast() {
   );
 }
 
+/** The window title names the song on air (seen in Mission Control, the Window menu and ⌘-Tab). */
+function useOnAirTitle() {
+  const title = useStore((s) => {
+    const e = s.ui?.engine;
+    const d = e?.decks[e.master];
+    const t = d?.playing && d.track_id != null ? s.byId.get(d.track_id) : null;
+    return t ? `${t.title}${t.artist ? ` — ${t.artist}` : ""} · Waddle` : "Waddle";
+  });
+  useEffect(() => {
+    try {
+      getCurrentWindow().setTitle(title).catch(() => {});
+    } catch {
+      /* not running inside the app window */
+    }
+  }, [title]);
+}
+
 export default function App() {
   useDeckKeys();
+  useOnAirTitle();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey && e.key === ",") {
