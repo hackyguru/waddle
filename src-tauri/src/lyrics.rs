@@ -1,4 +1,4 @@
-//! Lyrics: Whisper (large-v3-turbo on the Mac GPU, via MLX) transcribes a song's separated
+//! Lyrics: Whisper (large-v3-turbo: MLX on Apple silicon, faster-whisper elsewhere) transcribes a song's separated
 //! vocals with a time for every word. Search a phrase ("waiting for love") and turn it into a
 //! bar-aligned loop the decks can repeat in time.
 //!
@@ -19,9 +19,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 const WORKER_SCRIPT: &str = include_str!("lyrics_worker.py");
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const PACKAGES: &[&str] = &["mlx-whisper==0.4.3", "scipy"];
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+const PACKAGES: &[&str] = &["faster-whisper", "scipy", "soundfile", "numpy<2"];
 /// Bump when PACKAGES change.
-const ENV_VERSION: &str = "1";
+const ENV_VERSION: &str = "3";
 /// Cache file name: bump to transcribe songs again (e.g. after changing the model).
 const FILE: &str = "lyrics-v2.json";
 
@@ -67,6 +70,13 @@ struct Worker {
     child: Child,
     stdin: ChildStdin,
     events: crossbeam_channel::Receiver<Value>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 static CACHE: Mutex<Vec<(i64, Arc<Lyrics>)>> = Mutex::new(Vec::new());
@@ -148,20 +158,43 @@ pub fn ensure(tid: i64) -> Result<Arc<Lyrics>> {
             *guard = None;
             bail!("the lyrics finder stopped — try again");
         }
+        let mut outcome = "done";
         loop {
-            let Ok(ev) = w.events.recv_timeout(Duration::from_secs(300)) else {
-                *guard = None;
-                bail!("the lyrics finder stopped responding");
+            let ev = match w.events.recv_timeout(Duration::from_secs(300)) {
+                Ok(ev) => ev,
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    outcome = "timeout";
+                    break;
+                }
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
+                    outcome = "disconnected";
+                    break;
+                }
             };
             if ev["id"].as_i64() != Some(tid) {
                 continue;
             }
             if let Some(err) = ev["error"].as_str() {
+                if let Some(tr) = ev["trace"].as_str() {
+                    crate::stems::log("error", format!("lyrics finder trace: {tr}"));
+                }
                 bail!("{err}");
             }
             if ev["done"].as_bool() == Some(true) {
                 break;
             }
+        }
+        if outcome != "done" {
+            if let Some(wkr) = guard.as_mut() {
+                let _ = wkr.child.kill();
+                let _ = wkr.child.wait();
+            }
+            *guard = None;
+            bail!(if outcome == "timeout" {
+                "the lyrics finder stopped responding"
+            } else {
+                "the lyrics finder exited — see stems/lyrics.log"
+            });
         }
         drop(guard);
         let l = get(tid).ok_or_else(|| anyhow!("lyrics finished without output"))?;
@@ -190,6 +223,9 @@ pub fn ensure_bg(tid: i64) {
 /// Set up and model downloaded: songs can be transcribed in the background without a big
 /// one-time download nobody asked for.
 pub fn set_up() -> bool {
+    if !(cfg!(all(target_os = "macos", target_arch = "aarch64")) || cfg!(all(target_os = "windows", target_arch = "x86_64"))) {
+        return false;
+    }
     crate::stems::data_dir().map(|d| model_marker(&d).exists()).unwrap_or(false)
 }
 
@@ -205,8 +241,8 @@ fn worker() -> Result<parking_lot::MutexGuard<'static, Option<Worker>>> {
         }
         *g = None;
     }
-    if !(cfg!(target_os = "macos") && cfg!(target_arch = "aarch64")) {
-        bail!("finding lyrics needs an Apple-silicon Mac");
+    if !(cfg!(all(target_os = "macos", target_arch = "aarch64")) || cfg!(all(target_os = "windows", target_arch = "x86_64"))) {
+        bail!("finding lyrics needs an Apple-silicon Mac or Windows");
     }
     let data = crate::stems::data_dir()?;
     let py = ensure_env()?;
@@ -218,9 +254,8 @@ fn worker() -> Result<parking_lot::MutexGuard<'static, Option<Worker>>> {
         crate::stems::log("system", "Getting the lyrics model ready (one time: downloads ~1.6 GB)…".into());
     }
     let errlog = std::fs::File::create(dir.join("lyrics.log"))?;
-    let mut child = Command::new("/usr/bin/nice")
-        .args(["-n", "10"])
-        .arg(&py)
+    let mut child = crate::stems::nice_command(&py)
+        .args(["-X", "utf8"]) // Windows pipes otherwise decode job JSON as cp1252 (-I ignores PYTHONUTF8)
         .arg("-I")
         .arg(&script)
         .env("HF_HOME", dir.join("models").join("hf"))
@@ -242,9 +277,21 @@ fn worker() -> Result<parking_lot::MutexGuard<'static, Option<Worker>>> {
             }
         }
     });
-    let ready = rx.recv_timeout(Duration::from_secs(1800)).map_err(|_| anyhow!("the lyrics finder didn't start (see stems/lyrics.log)"))?;
+    let ready = match rx.recv_timeout(Duration::from_secs(1800)) {
+        Ok(v) => v,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("the lyrics finder didn't start (see stems/lyrics.log)");
+        }
+    };
     if ready["ready"].as_bool() != Some(true) {
-        bail!("the lyrics finder didn't start");
+        let _ = child.kill();
+        let _ = child.wait();
+        bail!(match ready["error"].as_str() {
+            Some(e) => format!("the lyrics finder couldn't start: {e}"),
+            None => "the lyrics finder didn't start".to_string(),
+        });
     }
     let _ = std::fs::write(model_marker(&data), "1");
     if first {
@@ -254,7 +301,7 @@ fn worker() -> Result<parking_lot::MutexGuard<'static, Option<Worker>>> {
     Ok(g)
 }
 
-/// Whisper (MLX) in the stems Python env; installed once.
+/// Whisper (MLX on Apple silicon, faster-whisper elsewhere) in the stems Python env; installed once.
 fn ensure_env() -> Result<PathBuf> {
     let py = crate::stems::ensure_env()?;
     let env = py.parent().and_then(|p| p.parent()).ok_or_else(|| anyhow!("bad env path"))?.to_path_buf();
@@ -268,7 +315,11 @@ fn ensure_env() -> Result<PathBuf> {
     } else {
         crate::stems::run(Command::new(&py).args(["-m", "pip", "install", "-q"]).args(PACKAGES), "installing Whisper")?;
     }
-    crate::stems::run(Command::new(&py).args(["-I", "-c", "import mlx_whisper, scipy.signal"]), "checking Whisper")?;
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    let check = "import mlx_whisper, scipy.signal";
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    let check = "import faster_whisper, soundfile, scipy.signal, numpy; assert int(numpy.__version__.split('.')[0]) < 2";
+    crate::stems::run(Command::new(&py).args(["-I", "-c", check]), "checking Whisper")?;
     std::fs::write(&marker, ENV_VERSION)?;
     Ok(py)
 }

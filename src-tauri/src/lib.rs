@@ -299,17 +299,34 @@ async fn import_m3u(core: CoreState<'_>, path: String) -> Result<(i64, usize, us
     .map_err(err)?
 }
 
-/// Show a song's file in Finder (local files only).
+/// Reveal `p` in the OS file manager, selecting it: Finder (-R) on macOS,
+/// Explorer `/select,` on Windows, the parent folder via xdg-open elsewhere.
+fn reveal_in_file_manager(p: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut child = std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer").arg("/select,").arg(p).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    {
+        std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+/// Show a song's file in the file manager (local files only).
 #[tauri::command]
 fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
     let t = core.lib.track(id).ok_or("Unknown song")?;
     let p = std::path::Path::new(&t.path);
     if !p.is_absolute() || !p.exists() {
-        return Err("That song isn't a file on this Mac".into());
+        return Err("That song isn't a local file".into());
     }
-    let mut child = std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
+    reveal_in_file_manager(p)
 }
 
 /// A new set: forget what's been played (the AI may pick those songs again).
@@ -644,7 +661,7 @@ fn cancel_video(core: CoreState) {
 
 #[tauri::command]
 fn reveal_file(path: String) -> Result<(), String> {
-    std::process::Command::new("open").arg("-R").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    reveal_in_file_manager(std::path::Path::new(&path))
 }
 
 #[tauri::command]

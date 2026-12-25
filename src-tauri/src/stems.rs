@@ -379,13 +379,13 @@ fn worker() -> Result<parking_lot::MutexGuard<'static, Option<Worker>>> {
     let script = c.data_dir.join("stems").join("worker.py");
     std::fs::write(&script, WORKER_SCRIPT)?;
     let errlog = std::fs::File::create(c.data_dir.join("stems").join("worker.log"))?;
-    let mut child = Command::new("/usr/bin/nice")
-        .args(["-n", "10"])
-        .arg(&py)
-        .arg("-I")
+    let mut cmd = nice_command(&py);
+    cmd.args(["-X", "utf8"]).arg("-I") // Windows pipes otherwise decode job JSON as cp1252
         .arg(&script)
-        .env("TORCH_HOME", c.data_dir.join("stems").join("models"))
-        .env("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+        .env("TORCH_HOME", c.data_dir.join("stems").join("models"));
+    #[cfg(unix)]
+    cmd.env("PYTORCH_ENABLE_MPS_FALLBACK", "1");
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(errlog)
@@ -425,17 +425,53 @@ pub fn warm_up() {
 }
 
 pub(crate) fn find_uv() -> Option<PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut c: Vec<PathBuf> = vec![
-        PathBuf::from(&home).join(".local/bin/uv"),
-        PathBuf::from(&home).join(".cargo/bin/uv"),
-        "/opt/homebrew/bin/uv".into(),
-        "/usr/local/bin/uv".into(),
-    ];
+    let exe = if cfg!(windows) { "uv.exe" } else { "uv" };
+    let home = if cfg!(target_os = "windows") {
+        std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"))
+    } else {
+        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))
+    }
+    .unwrap_or_default();
+    let mut c: Vec<PathBuf> = vec![PathBuf::from(&home).join(".local/bin").join(exe), PathBuf::from(&home).join(".cargo/bin").join(exe)];
+    #[cfg(unix)]
+    c.extend([PathBuf::from("/opt/homebrew/bin/uv"), PathBuf::from("/usr/local/bin/uv")]);
     if let Ok(path) = std::env::var("PATH") {
-        c.extend(path.split(':').map(|p| Path::new(p).join("uv")));
+        c.extend(std::env::split_paths(&path).map(|p| p.join(exe)));
     }
     c.into_iter().find(|p| p.is_file())
+}
+
+/// `nice -n 10 program` on unix; plain `program` elsewhere (Windows has no nice;
+/// process priority classes are a later refinement).
+pub(crate) fn nice_command(program: &std::path::Path) -> Command {
+    #[cfg(unix)]
+    {
+        let mut c = Command::new("/usr/bin/nice");
+        c.args(["-n", "10"]).arg(program);
+        c
+    }
+    #[cfg(not(unix))]
+    {
+        Command::new(program)
+    }
+}
+
+/// A system Python for `python -m venv` when uv isn't around: `/usr/bin/python3`
+/// on unix, otherwise `python3`/`python` probing on PATH (Windows).
+fn system_python() -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        let p = Path::new("/usr/bin/python3");
+        if p.exists() {
+            return Some(p.to_path_buf());
+        }
+    }
+    for exe in ["python3", "python"] {
+        if Command::new(exe).arg("--version").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false) {
+            return Some(PathBuf::from(exe));
+        }
+    }
+    None
 }
 
 pub(crate) fn run(cmd: &mut Command, what: &str) -> Result<()> {
@@ -452,7 +488,7 @@ pub(crate) fn ensure_env() -> Result<PathBuf> {
     let c = ctx()?;
     std::fs::create_dir_all(c.data_dir.join("stems"))?;
     let env = c.data_dir.join("stems-env");
-    let py = env.join("bin/python");
+    let py = if cfg!(windows) { env.join("Scripts").join("python.exe") } else { env.join("bin/python") };
     let marker = env.join(".djpenguin-ready");
     if py.exists() && std::fs::read_to_string(&marker).unwrap_or_default().trim() == ENV_VERSION {
         return Ok(py);
@@ -461,13 +497,25 @@ pub(crate) fn ensure_env() -> Result<PathBuf> {
     if let Some(uv) = find_uv() {
         run(Command::new(&uv).args(["venv", "--allow-existing", "-q", "--python", "3.11"]).arg(&env), "creating the Python env")?;
         run(Command::new(&uv).args(["pip", "install", "-q", "--python"]).arg(&py).args(PACKAGES), "installing Demucs")?;
-    } else if Path::new("/usr/bin/python3").exists() {
+    } else if let Some(sys_py) = system_python() {
+        // numpy<2 (in PACKAGES) has no wheels for Python 3.13+: fail with a clear message.
+        let ver = Command::new(&sys_py)
+            .args(["-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"])
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        if ver.as_deref() != Some("3.11") && ver.as_deref() != Some("3.12") {
+            bail!(format!(
+                "stem separation needs Python 3.11 or 3.12 (or uv): found {} — install uv (astral.sh/uv) or Python 3.11/3.12",
+                ver.as_deref().unwrap_or("unknown version")
+            ));
+        }
         if !py.exists() {
-            run(Command::new("/usr/bin/python3").args(["-m", "venv"]).arg(&env), "creating the Python env")?;
+            run(Command::new(&sys_py).args(["-m", "venv"]).arg(&env), "creating the Python env")?;
         }
         run(Command::new(&py).args(["-m", "pip", "install", "-q", "--upgrade"]).args(PACKAGES), "installing Demucs")?;
     } else {
-        bail!("stem separation needs Python 3 (install the Xcode command line tools) or uv (astral.sh/uv)");
+        bail!("stem separation needs Python 3.11+ on PATH or uv (astral.sh/uv)");
     }
     run(Command::new(&py).args(["-I", "-c", "import demucs.pretrained, soundfile"]), "checking Demucs")?;
     std::fs::write(&marker, ENV_VERSION)?;

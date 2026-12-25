@@ -6,6 +6,28 @@ Your AI DJ copilot. Describe the set you want ("liquid DnB, start mellow, build 
 
 [Download Waddle for Mac](https://github.com/hackyguru/waddle/releases/latest/download/Waddle-apple-silicon.dmg) (Apple silicon, macOS 13.3 or newer), open it and drag Waddle to Applications. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
 
+### Windows version (this fork, v1.1)
+
+What v1.1 adds on Windows (all changes are `cfg`-guarded so the macOS paths stay as they were):
+
+- **Native Windows build** (Tauri 2 + WebView2): WASAPI audio through `cpal`, WinMM MIDI, SQLite library and settings in `%APPDATA%\app.djpenguin.desktop\` (the app log is `waddle.log` there).
+- **Lyrics** on Windows via faster-whisper (CPU int8) instead of MLX (Apple silicon only).
+- **Visualizer video export** (REC → video) with a pure-Rust renderer; FFmpeg encodes the frames and muxes the audio.
+- **Launcher + desktop shortcuts**: `scripts/start-waddle.ps1` (run by the `Waddle` shortcut through a hidden `.vbs` wrapper) adds yt-dlp, ffmpeg, opencode and cargo to PATH, reads `JAMENDO_CLIENT_ID` from the user environment, logs tool availability to `%APPDATA%\app.djpenguin.desktop\launcher.log`, refuses to start a second copy when port 7337 is already in use, and starts the installed `%LOCALAPPDATA%\Waddle\djpenguin.exe`. The `Waddle (Dev)` shortcut starts `pnpm tauri dev`. See `scripts/README.md`.
+
+Build the Windows installer from source:
+
+```powershell
+pnpm install
+pnpm tauri build --bundles nsis    # → src-tauri/target/release/bundle/nsis/Waddle_1.1.0_x64-setup.exe
+```
+
+Prerequisites on Windows: the WebView2 runtime (built into Windows 11) and [ffmpeg](https://ffmpeg.org) (`winget install Gyan.FFmpeg`) for video export and streaming.
+
+Known Windows limits: Logos radio setup is refused because the Booth modules are only published for macOS/Linux upstream (`logosctl` itself has a Windows build); live streaming on Windows is audio-only (Icecast) — video streaming stays macOS-only.
+
+The app hosts the MCP server on `http://127.0.0.1:7337/mcp`.
+
 ## Run from source
 
 Prerequisites: Rust (stable), Node 20+ and pnpm. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
@@ -13,7 +35,8 @@ Prerequisites: Rust (stable), Node 20+ and pnpm. To use the AI DJ, [Claude Code]
 ```sh
 pnpm install
 pnpm tauri dev      # development
-pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle
+pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle (macOS)
+                     # on Windows: pnpm tauri build --bundles nsis → Waddle_1.1.0_x64-setup.exe
 ```
 
 1. Click **+ Add music folder**. Each track is analyzed locally for BPM, beat grid, downbeats, key (Camelot), energy and phrase sections.
@@ -84,7 +107,7 @@ The app waits for each gesture to finish before applying it, so a track lands on
   - **Library:** BPM detection range, re-analyze.
   - **AI DJ:** auto-extend, Claude model.
 
-Settings are stored in `~/Library/Application Support/app.djpenguin.desktop/settings.json`. Cue and hot cue points are saved per track in the library.
+Settings are stored in `~/Library/Application Support/app.djpenguin.desktop/settings.json` on macOS and `%APPDATA%\app.djpenguin.desktop\settings.json` on Windows (the app log is `waddle.log` in the same folder). Cue and hot cue points are saved per track in the library.
 
 ## Connect any AI (MCP)
 

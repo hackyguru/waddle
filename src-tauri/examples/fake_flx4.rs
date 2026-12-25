@@ -1,9 +1,18 @@
 //! Dev tool: pretend to be a DDJ-FLX4 via a virtual CoreMIDI port.
 //!   cargo run --example fake_flx4 -- "90 0B 7F" "90 0B 00"
+#[cfg(unix)]
 use midir::os::unix::VirtualOutput;
+#[cfg(unix)]
 use midir::MidiOutput;
+#[cfg(unix)]
 use std::{thread::sleep, time::Duration};
 
+#[cfg(not(unix))]
+fn main() {
+    eprintln!("fake_flx4 needs a unix virtual MIDI port");
+}
+
+#[cfg(unix)]
 fn main() {
     let out = MidiOutput::new("fake-flx4").unwrap();
     let mut port = out.create_virtual("DDJ-FLX4 (virtual)").unwrap();
