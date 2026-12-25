@@ -12,8 +12,9 @@ import { Icon } from "./ui";
 
 type Action = {
   id: number;
-  kind: "search" | "drag" | "click" | "point" | "audius_search" | "audius_add" | "stems";
+  kind: "search" | "drag" | "click" | "point" | "audius_search" | "audius_add" | "youtube_search" | "youtube_add" | "stems";
   audius_id?: string;
+  youtube_id?: string;
   now?: boolean;
   label: string;
   query?: string;
@@ -229,6 +230,59 @@ async function perform(a: Action) {
         await sleep(150);
       }
       const row = $(`[data-audius-row="${a.audius_id}"]`);
+      row?.scrollIntoView({ block: "nearest" });
+      const btn = row?.querySelector('[data-ai="audius-add"]') as HTMLElement | null;
+      await moveToEl(btn ?? row);
+      await sleep(100);
+      await click();
+      flash(btn ?? row);
+      break;
+    }
+    case "youtube_search": {
+      const st = useStore.getState();
+      if (st.view !== "audius") {
+        if (savedView == null) savedView = st.view;
+        await moveToEl($('[data-ai="view:audius"]'));
+        await click();
+        st.setView("audius");
+        await sleep(150);
+      }
+      useStore.setState({ audiusSrc: "yt" });
+      const chip = $('[data-ai="src-yt"]');
+      if (chip) {
+        await moveToEl(chip, 60);
+        await click();
+        await sleep(150);
+      }
+      const input = $('[data-ai="audius-search"]');
+      await moveToEl(input, 60);
+      await click();
+      input?.classList.add("ai-typing");
+      const q = a.query ?? "";
+      for (let i = 1; i <= q.length; i++) {
+        useStore.setState({ audiusQuery: q.slice(0, i) });
+        await sleep(q.length > 24 ? 18 : 35);
+      }
+      input?.classList.remove("ai-typing");
+      searchAudius(q, true, "yt", useStore.getState().audiusSamples ? 1 : 30);
+      for (let i = 0; i < 60 && useStore.getState().audiusFor !== q.trim(); i++) await sleep(100);
+      await sleep(300);
+      break;
+    }
+    case "youtube_add": {
+      if (useStore.getState().view !== "audius") {
+        if (savedView == null) savedView = useStore.getState().view;
+        useStore.getState().setView("audius");
+        await sleep(150);
+      }
+      const row = $(`[data-audius-row="${a.youtube_id}"]`);
+      const chip = $('[data-ai="src-yt"]');
+      if (chip) {
+        await moveToEl(chip, 60);
+        await click();
+        await sleep(150);
+      }
+      if (row) useStore.setState({ audiusSrc: "yt" });
       row?.scrollIntoView({ block: "nearest" });
       const btn = row?.querySelector('[data-ai="audius-add"]') as HTMLElement | null;
       await moveToEl(btn ?? row);

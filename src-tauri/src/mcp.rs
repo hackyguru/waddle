@@ -157,6 +157,8 @@ fn tool_defs() -> Value {
         {"name": "deck_queue_remove", "description": "Remove an item (by item_id from get_status) from a deck's queue, or clear the whole queue with all=true.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "item_id": {"type": "integer"}, "all": {"type": "boolean"}}, "required": ["deck"]}},
         {"name": "search_audius", "description": "Search Audius (free, legal streaming from independent artists) for tracks that aren't in the local library. Returns audius_id, title, artist, genre, duration, license, the BPM tagged on Audius (often half/double — trust our analysis after adding) and track_id if already added. Major-label releases are usually NOT on Audius.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}},
         {"name": "add_from_audius", "description": "Add an Audius track (audius_id from search_audius) to the library: it's streamed and analyzed (takes a few seconds), then usable everywhere by its returned track_id (deck_queue_add, queue_tracks, play_next…).", "inputSchema": {"type": "object", "properties": {"audius_id": {"type": "string"}}, "required": ["audius_id"]}},
+        {"name": "search_youtube", "description": "Search YouTube by keyword (via yt-dlp; no API key needed, yt-dlp must be installed). Returns youtube_id (yt:<videoId>), title, artist/channel, duration, views and track_id if already added.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}, "min_seconds": {"type": "number", "description": "Minimum length in seconds (default 30; set to 1 to include short clips and sounds)"}}, "required": ["query"]}},
+        {"name": "add_from_youtube", "description": "Add a YouTube video's audio to the library: the audio is extracted with yt-dlp (mp3) into memory, analyzed, then usable everywhere by its returned track_id (deck_queue_add, queue_tracks, play_next…).", "inputSchema": {"type": "object", "properties": {"youtube_id": {"type": "string"}}, "required": ["youtube_id"]}},
         {"name": "deck_play", "description": "Press PLAY or PAUSE on a deck. An empty deck takes the first item of its queue, cued; PLAY then brings it in beat-matched on the other deck's next bar — or, with in_bars (e.g. 8, 16, 32), on the other deck's next in_bars-bar phrase, so the first track plays alone for a while. With nothing else playing it starts right away.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "play": {"type": "boolean"}, "in_bars": {"type": "number"}}, "required": ["deck"]}},
         {"name": "make_stems", "description": "ONLY for genre flips the user asked for: the vocals (or instrumental) of songs retimed to a tempo a deck can't beat-match, and/or re-keyed, as NEW hidden library tracks to queue with deck_queue_add. Refused without target_bpm / semitones / match_key_of, or when the song already beat-matches the target: for vocals-only or instrumental, put the normal song on a deck and use set_deck_stems (its VOCALS / MUSIC buttons). part=vocals (a cappella) or instrumental. target_bpm retimes WITH THE PITCH KEPT (key lock) — e.g. 174 to put 125-128 BPM pop vocals over drum & bass; feel auto picks full-, half- or double-time, whichever stretches least (or force full/half). match_key_of=a track id transposes the stem (±3 semitones, formants kept) into a compatible key with that track (e.g. the bed); or give semitones. Vocal stems get sections from where the singing is: intro, verse, hook (the chorus), break, outro — use section \"hook\" / \"hook 2\" with deck_queue_add. Separation takes a few seconds per song (GPU) the first time; the call waits up to ~100 s; if something is still 'working', call again with the same arguments (nothing is redone).", "inputSchema": {"type": "object", "properties": {
             "track_ids": {"type": "array", "items": {"type": "integer"}},
@@ -242,6 +244,14 @@ fn gesture(core: &Arc<Core>, name: &str, a: &Value) {
         "add_from_audius" => {
             let Some(aid) = a["audius_id"].as_str() else { return };
             json!({"kind": "audius_add", "audius_id": aid, "label": "Add from Audius"})
+        }
+        "search_youtube" => match a["query"].as_str() {
+            Some(q) if !q.trim().is_empty() => json!({"kind": "youtube_search", "query": q.trim(), "label": format!("Searching YouTube for “{}”", q.trim())}),
+            _ => return,
+        },
+        "add_from_youtube" => {
+            let Some(yid) = a["youtube_id"].as_str() else { return };
+            json!({"kind": "youtube_add", "youtube_id": yid, "label": "Add from YouTube"})
         }
         "deck_queue_add" => {
             let (Some(d), Some(id)) = (deck_n(a), a["track_id"].as_i64()) else { return };
@@ -625,6 +635,25 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             let id = core.audius_add(t).map_err(e)?;
             let an = core.analysis_of(id).map_err(e)?;
             core.log("dj", format!("Added from Audius: {name}"));
+            Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
+        }
+        "search_youtube" => {
+            let q = a["query"].as_str().ok_or("query required")?;
+            let limit = a["limit"].as_u64().unwrap_or(15).min(40) as usize;
+            let res = core.yt_search(q, limit, a["min_seconds"].as_f64().unwrap_or(30.0)).map_err(e)?;
+            let list: Vec<Value> = res
+                .iter()
+                .map(|t| json!({"youtube_id": t.id, "title": t.title, "artist": t.artist, "genre": t.genre, "duration": fmt_dur(t.duration), "views": t.plays, "track_id": t.track_id}))
+                .collect();
+            Ok(json!({"count": list.len(), "tracks": list}))
+        }
+        "add_from_youtube" => {
+            let yid = a["youtube_id"].as_str().ok_or("youtube_id required")?;
+            let t = crate::youtube::track(yid).map_err(e)?;
+            let name = format!("{} – {}", t.artist, t.title);
+            let id = core.yt_add(t).map_err(e)?;
+            let an = core.analysis_of(id).map_err(e)?;
+            core.log("dj", format!("Added from YouTube: {name}"));
             Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
         }
         "make_stems" => {

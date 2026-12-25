@@ -26,6 +26,11 @@ pub fn get(path: &str) -> Option<String> {
             // offline or a hiccup: don't remember "no art", try again next time
             Err(_) => return None,
         }
+    } else if let Some(id) = path.strip_prefix("yt://") {
+        match id.split('/').next().filter(|s| !s.is_empty()) {
+            Some(vid) => Some(format!("https://i.ytimg.com/vi/{vid}/hqdefault.jpg")),
+            None => None,
+        }
     } else {
         embedded(path)
     };

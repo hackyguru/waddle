@@ -28,13 +28,20 @@ impl Decoded {
     }
 }
 
-/// Decode a library track: a local file, or an Audius stream (fetched into memory for this session).
+/// Decode a library track: a local file, or an Audius / YouTube stream (fetched into memory for this session).
 pub fn load(path: &str) -> Result<Decoded> {
     if path.starts_with(crate::stems::SCHEME) {
         return crate::stems::load(path);
     }
     if let Some(id) = path.strip_prefix(crate::audius::SCHEME) {
         let bytes = crate::audius::fetch_audio(id)?;
+        let mut hint = Hint::new();
+        hint.with_extension("mp3");
+        let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(SharedBytes(bytes))), Default::default());
+        return decode_stream(mss, hint);
+    }
+    if let Some(id) = path.strip_prefix(crate::youtube::SCHEME) {
+        let bytes = crate::youtube::fetch_audio(id)?;
         let mut hint = Hint::new();
         hint.with_extension("mp3");
         let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(SharedBytes(bytes))), Default::default());
