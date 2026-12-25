@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { beginDrag, queuePlaylist, sendToDeck, useDrag, useDropOver } from "../lib/drag";
-import { isAudius, stemPart } from "../lib/api";
+import { stemPart, streamSrc } from "../lib/api";
 import { overlayOpen, typing } from "./Keys";
 import { tracklist } from "../lib/tracklist";
 import { useLayout, useSetEnd } from "../lib/layout";
@@ -276,10 +276,11 @@ export function Sidebar() {
     ["collection", "Collection", total],
     ["queue", "AI Queue", ui?.queue.length],
     ["history", "Played", ui?.history.length],
-    ["audius", "Audius", undefined],
+    ["audius", "Free sources", undefined],
   ];
   const importFiles = importFilesDialog;
   const addFolder = importFolderDialog;
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   return (
     <div className="sidebar">
       {items.map(([v, label, n]) => (
@@ -298,6 +299,47 @@ export function Sidebar() {
           {n != null && <span className="count">{n}</span>}
         </div>
       ))}
+      <div className="side-add-top">
+        <div className="add-split">
+          <button className="btn add-main" title="Browse for audio files to add to your collection" onClick={importFiles}>
+            <Icon name="fileAdd" size={13} />
+            Add music…
+          </button>
+          <button
+            className="btn add-caret"
+            title="More ways to add — a whole folder"
+            aria-label="More add options"
+            onClick={(e) => {
+              const b = e.currentTarget.getBoundingClientRect();
+              setAddMenu({ x: b.left, y: b.bottom + 4 });
+            }}
+          >
+            ▾
+          </button>
+        </div>
+        {addMenu && (
+          <Popover x={addMenu.x} y={addMenu.y} width={190} onClose={() => setAddMenu(null)}>
+            <button
+              className="menu-item"
+              onClick={() => {
+                setAddMenu(null);
+                importFiles();
+              }}
+            >
+              <Icon name="fileAdd" size={13} /> Add files…
+            </button>
+            <button
+              className="menu-item"
+              onClick={() => {
+                setAddMenu(null);
+                addFolder();
+              }}
+            >
+              <Icon name="folderAdd" size={13} /> Add folder…
+            </button>
+          </Popover>
+        )}
+      </div>
       <div className="side-head">
         <span>Playlists</span>
         <button title="New playlist" onClick={newPlaylist}>
@@ -416,16 +458,6 @@ export function Sidebar() {
       )}
       {smartEdit && <SmartEditor id={smartEdit.id} x={smartEdit.x} y={smartEdit.y} onClose={() => setSmartEdit(null)} />}
       <div className="side-sep" />
-      <div className="side-add">
-        <button className="btn add-folder" title="Import audio files" onClick={importFiles}>
-          <Icon name="fileAdd" size={13} />
-          Files
-        </button>
-        <button className="btn add-folder" title="Add a folder of music" onClick={addFolder}>
-          <Icon name="folderAdd" size={13} />
-          Folder
-        </button>
-      </div>
       {ui && ui.library_pending > 0 && (
         <div className="analyzing">
           <div className="spinner" /> Analyzing {ui.library_pending} track{ui.library_pending === 1 ? "" : "s"}
@@ -1015,7 +1047,7 @@ export function Browser() {
                       <Icon name="fileAdd" size={12} /> Import files
                     </button>
                     <button className="chip" onClick={() => useStore.getState().setView("audius")}>
-                      <Icon name="headphones" size={12} /> Browse Audius
+                      <Icon name="headphones" size={12} /> Browse free sources
                     </button>
                   </div>
                 </>
@@ -1122,7 +1154,7 @@ export function Browser() {
                     <span className="t-title" title={[t.title, t.artist, t.album, playedLine(t), t.added ? `Added ${new Date(t.added * 1000).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}` : ""].filter(Boolean).join("\n")}>
                       <Hl text={t.title} words={hlWords} />
                     </span>
-                    {isAudius(t) && <span className="src-badge" title={t.comment}>Audius</span>}
+                    {streamSrc(t) && <span className="src-badge" title={t.comment}>{streamSrc(t)}</span>}
                     {stemPart(t) && (
                       <span className="src-badge stem" title={t.comment}>
                         {stemPart(t) === "vocals" ? "Vocals" : "Instr"}
@@ -1337,7 +1369,7 @@ export function Browser() {
                   </button>
                 )}
                 <div className="sm-sep" />
-                {!isAudius(t) && (
+                {!streamSrc(t) && (
                   <button onClick={run(() => setInfoFor({ t, x: menu.x, y: menu.y }))}>
                     <Icon name="pencil" />
                     Edit info…

@@ -1,11 +1,13 @@
-//! Cover art for a track: the picture embedded in a local file's tags, or an Audius
-//! track's artwork URL. Looked up once per path and remembered for the session.
+//! Cover art for a track: the picture embedded in a local file's tags, or a streamed
+//! track's artwork URL (Audius/Internet Archive/Jamendo). Looked up once per
+//! path and remembered for the session.
 
 use lofty::picture::PictureType;
 use lofty::prelude::*;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Embedded pictures bigger than this aren't worth shipping to the UI as a data URL.
 const MAX_BYTES: usize = 4 * 1024 * 1024;
@@ -15,20 +17,58 @@ fn cache() -> &'static Mutex<HashMap<String, Option<String>>> {
     C.get_or_init(Default::default)
 }
 
-/// A URL the webview can show (`data:` for embedded art, `https:` for Audius), if there is one.
+fn neg_cache() -> &'static Mutex<HashMap<String, Instant>> {
+    static C: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+fn neg_fresh(path: &str) -> bool {
+    neg_cache().lock().get(path).map(|t| t.elapsed() < Duration::from_secs(60)).unwrap_or(false)
+}
+
+fn remember_fail(path: &str) {
+    let mut g = neg_cache().lock();
+    g.retain(|_, t| t.elapsed() < Duration::from_secs(60));
+    g.insert(path.to_string(), Instant::now());
+}
+
+fn ia_artwork_url(id: &str) -> Option<String> {
+    let identifier = id.split('/').next().filter(|s| !s.is_empty())?;
+    Some(format!("https://archive.org/services/img/{identifier}"))
+}
+
+/// A URL the webview can show (`data:` for embedded art, `https:` for streamed sources), if there is one.
+/// Failed streamed lookups (Audius/Jamendo) are remembered for 60 s so a missing key or an
+/// offline spell doesn't re-fetch on every row render; IA art needs no fetch at all.
 pub fn get(path: &str) -> Option<String> {
     if let Some(v) = cache().lock().get(path) {
         return v.clone();
     }
+    if neg_fresh(path) {
+        return None;
+    }
     let v = if let Some(id) = path.strip_prefix("audius://") {
         match crate::audius::track(id) {
             Ok(t) => t.artwork,
-            // offline or a hiccup: don't remember "no art", try again next time
-            Err(_) => return None,
+            Err(_) => {
+                remember_fail(path);
+                return None;
+            }
+        }
+    } else if let Some(id) = path.strip_prefix("ia://") {
+        ia_artwork_url(id)
+    } else if let Some(id) = path.strip_prefix("jam://") {
+        match crate::jam::track(id) {
+            Ok(t) => t.artwork,
+            Err(_) => {
+                remember_fail(path);
+                return None;
+            }
         }
     } else {
         embedded(path)
     };
+    neg_cache().lock().remove(path);
     cache().lock().insert(path.to_string(), v.clone());
     v
 }
@@ -66,6 +106,13 @@ fn base64(data: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ia_artwork_url_uses_first_segment() {
+        assert_eq!(super::ia_artwork_url("some.item/track.mp3").as_deref(), Some("https://archive.org/services/img/some.item"));
+        assert_eq!(super::ia_artwork_url(""), None);
+        assert_eq!(super::ia_artwork_url("/track.mp3"), None);
+    }
+
     #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {
         assert_eq!(super::base64(b""), "");

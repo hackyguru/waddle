@@ -1,7 +1,7 @@
 // The AI cursor: every action the AI takes (through the MCP tools) is acted out on screen —
 // typing in search, dragging a track onto a deck, pressing PLAY, turning knobs during a mix.
-// The backend waits for each gesture to be acknowledged before applying the change, so
-// tracks land on the deck exactly when the cursor drops them.
+// Display only: the backend applies each change immediately (fire-and-forget gestures);
+// the animation trails behind it and coalesces if the AI fires faster than it shows.
 import { useEffect } from "react";
 import { useSamplerOpen } from "./Sampler";
 import { listen } from "@tauri-apps/api/event";
@@ -12,8 +12,10 @@ import { Icon } from "./ui";
 
 type Action = {
   id: number;
-  kind: "search" | "drag" | "click" | "point" | "audius_search" | "audius_add" | "stems";
+  kind: "search" | "drag" | "click" | "point" | "audius_search" | "audius_add" | "archive_search" | "archive_add" | "jamendo_search" | "jamendo_add" | "stems";
   audius_id?: string;
+  archive_id?: string;
+  jamendo_id?: string;
   now?: boolean;
   label: string;
   query?: string;
@@ -46,10 +48,14 @@ let busy = false;
 let lastActivity = 0;
 let savedSearch: string | null = null;
 let savedView: string | null = null;
+/** What the cursor itself last set, so the idle-restore only touches its own changes. */
+let cursorSearch: string | null = null;
+let cursorView: string | null = null;
 /** The AI cursor has the library on a view of its own (to be put back). */
 export const borrowedView = () => savedView;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const REDUCED_MOTION = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, REDUCED_MOTION ? 0 : ms));
 // animation frames stop while the window is hidden: never wait on one for long
 const frame = () => new Promise((r) => {
   requestAnimationFrame(() => r(null));
@@ -98,6 +104,11 @@ function flash(el: HTMLElement | null) {
   setTimeout(() => el.classList.remove("ai-hit"), 700);
 }
 
+function cursorSetView(v: string) {
+  cursorView = v;
+  useStore.getState().setView(v as never);
+}
+
 async function typeInSearch(text: string) {
   const st = useStore.getState();
   if (savedSearch == null) savedSearch = st.search;
@@ -105,7 +116,7 @@ async function typeInSearch(text: string) {
     if (savedView == null) savedView = st.view;
     await moveToEl($('[data-ai="view:collection"]'));
     await click();
-    st.setView("collection");
+    cursorSetView("collection");
     await sleep(120);
   }
   const input = $('[data-ai="search"]');
@@ -118,6 +129,7 @@ async function typeInSearch(text: string) {
     await sleep(text.length > 24 ? 18 : 35);
   }
   input?.classList.remove("ai-typing");
+  cursorSearch = text;
   await sleep(200);
 }
 
@@ -199,12 +211,13 @@ async function perform(a: Action) {
       break;
     }
     case "audius_search": {
+      useStore.setState({ audiusSrc: "audius" });
       const st = useStore.getState();
       if (st.view !== "audius") {
         if (savedView == null) savedView = st.view;
         await moveToEl($('[data-ai="view:audius"]'));
         await click();
-        st.setView("audius");
+        cursorSetView("audius");
         await sleep(150);
       }
       const input = $('[data-ai="audius-search"]');
@@ -223,12 +236,70 @@ async function perform(a: Action) {
       break;
     }
     case "audius_add": {
+      useStore.setState({ audiusSrc: "audius" });
       if (useStore.getState().view !== "audius") {
         if (savedView == null) savedView = useStore.getState().view;
-        useStore.getState().setView("audius");
+        cursorSetView("audius");
         await sleep(150);
       }
       const row = $(`[data-audius-row="${a.audius_id}"]`);
+      row?.scrollIntoView({ block: "nearest" });
+      const btn = row?.querySelector('[data-ai="audius-add"]') as HTMLElement | null;
+      await moveToEl(btn ?? row);
+      await sleep(100);
+      await click();
+      flash(btn ?? row);
+      break;
+    }
+    case "archive_search":
+    case "jamendo_search": {
+      const src = a.kind === "archive_search" ? "ia" : "jam";
+      const st = useStore.getState();
+      if (st.view !== "audius") {
+        if (savedView == null) savedView = st.view;
+        await moveToEl($('[data-ai="view:audius"]'));
+        await click();
+        cursorSetView("audius");
+        await sleep(150);
+      }
+      useStore.setState({ audiusSrc: src });
+      const chip = $(`[data-ai="src-${src}"]`);
+      if (chip) {
+        await moveToEl(chip, 60);
+        await click();
+        await sleep(150);
+      }
+      const input = $('[data-ai="audius-search"]');
+      await moveToEl(input, 60);
+      await click();
+      input?.classList.add("ai-typing");
+      const q = a.query ?? "";
+      for (let i = 1; i <= q.length; i++) {
+        useStore.setState({ audiusQuery: q.slice(0, i) });
+        await sleep(q.length > 24 ? 18 : 35);
+      }
+      input?.classList.remove("ai-typing");
+      searchAudius(q, true, src, useStore.getState().audiusSamples ? 1 : 30);
+      for (let i = 0; i < 60 && useStore.getState().audiusFor !== q.trim(); i++) await sleep(100);
+      await sleep(300);
+      break;
+    }
+    case "archive_add":
+    case "jamendo_add": {
+      const id = a.kind === "archive_add" ? a.archive_id : a.jamendo_id;
+      if (useStore.getState().view !== "audius") {
+        if (savedView == null) savedView = useStore.getState().view;
+        cursorSetView("audius");
+        await sleep(150);
+      }
+      const row = $(`[data-audius-row="${id}"]`);
+      const chip = $(`[data-ai="src-${a.kind === "archive_add" ? "ia" : "jam"}"]`);
+      if (chip) {
+        await moveToEl(chip, 60);
+        await click();
+        await sleep(150);
+      }
+      if (row) useStore.setState({ audiusSrc: a.kind === "archive_add" ? "ia" : "jam" });
       row?.scrollIntoView({ block: "nearest" });
       const btn = row?.querySelector('[data-ai="audius-add"]') as HTMLElement | null;
       await moveToEl(btn ?? row);
@@ -249,10 +320,15 @@ async function pump() {
   if (busy) return;
   busy = true;
   while (queue.length) {
+    // Display-only now (the backend no longer waits): if the AI fires faster than the
+    // animation, drop stale moves so the cursor trails the latest action, not history.
+    while (queue.length > 2) queue.shift();
     const a = queue.shift()!;
+    // if the human changed search/view since the cursor last set them, re-baseline what idle-restore returns to
+    if (cursorSearch != null && useStore.getState().search !== cursorSearch) savedSearch = useStore.getState().search;
+    if (cursorView != null && useStore.getState().view !== cursorView) savedView = useStore.getState().view;
     if (document.hidden) {
-      // nobody can see it: apply right away instead of acting it out
-      await api.aiGestureDone(a.id).catch(() => {});
+      // nobody can see it: skip acting it out (the backend already applied it)
       continue;
     }
     try {
@@ -260,11 +336,10 @@ async function pump() {
     } catch (e) {
       console.warn("ai cursor", e);
     } finally {
-      // the backend applies the change now: it lands as the cursor lets go
-      await api.aiGestureDone(a.id).catch(() => {});
-      await sleep(90);
+      // display only: the change already landed before the animation
+      await sleep(40);
       useCursor.setState({ press: false, carry: null });
-      await sleep(260);
+      await sleep(80);
       lastActivity = performance.now();
     }
   }
@@ -302,12 +377,15 @@ function useFollowMix() {
         if (!busy && !queue.length && useCursor.getState().visible && now - lastActivity > 3500) {
           useCursor.setState({ visible: false });
           if (savedSearch != null) {
-            useStore.getState().setSearch(savedSearch);
+            // only restore if the cursor's own text is still showing (the human may have typed since)
+            if (useStore.getState().search === cursorSearch) useStore.getState().setSearch(savedSearch);
             savedSearch = null;
+            cursorSearch = null;
           }
           if (savedView != null) {
-            useStore.getState().setView(savedView as never);
+            if (useStore.getState().view === cursorView) useStore.getState().setView(savedView as never);
             savedView = null;
+            cursorView = null;
           }
         }
         return;
@@ -353,7 +431,7 @@ export function AICursor() {
   }, []);
   useFollowMix();
   return (
-    <div className={`ai-cursor ${c.visible ? "on" : ""} ${c.press ? "press" : ""}`} style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
+    <div aria-hidden="true" className={`ai-cursor ${c.visible ? "on" : ""} ${c.press ? "press" : ""}`} style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
       {/* a pointing hand: the fingertip (9, 1.5) is the exact spot it acts on */}
       <svg width="24" height="28" viewBox="0 0 24 28" className="ai-arrow ai-hand">
         <path
