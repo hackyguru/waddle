@@ -112,7 +112,7 @@ function Carousel() {
       ),
       action: ai ? (
         <span className="wl-ok">
-          <Icon name="check" size={14} /> Claude Code is ready
+          <Icon name="check" size={14} /> Your AI is ready
         </span>
       ) : (
         <button className="btn" onClick={() => (close(), useStore.getState().setShowConnect(true))}>

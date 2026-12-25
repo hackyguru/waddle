@@ -6,8 +6,11 @@
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, PipeWriter, Write};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -37,6 +40,14 @@ const ENCODER: Asset = Asset {
     sha256: "929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106",
 };
 
+/// ffmpeg already on the system PATH (the Windows route: the downloadable ENCODER above is
+/// a darwin build in both arch branches, and ffmpeg-static ships no Windows binary).
+pub(crate) fn system_ffmpeg() -> Option<PathBuf> {
+    let exe = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(exe)).find(|c| c.is_file())
+}
+
 const W: usize = 1280;
 const H: usize = 720;
 const FPS: usize = 30;
@@ -54,7 +65,8 @@ pub enum Platform {
     Custom,
 }
 
-/// How to reach a platform. Remembered between sessions, in a file only this user can read.
+/// How to reach a platform. Remembered between sessions in platforms.json: mode 0o600 on
+/// unix, a user-only ACL (icacls, best-effort) on Windows, over per-user AppData ACLs.
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
 #[serde(default)]
 pub struct Target {
@@ -82,6 +94,8 @@ pub enum Phase {
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Status {
     pub available: bool,
+    /// Video streaming works (macOS only today; Windows is audio-only/Icecast).
+    pub video: bool,
     pub phase: Phase,
     pub progress: f32,
     pub download: u64,
@@ -120,10 +134,11 @@ pub struct Stream {
 impl Stream {
     pub fn new(dir: PathBuf, hooks: Hooks) -> Arc<Stream> {
         let targets = std::fs::read_to_string(dir.join("platforms.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let _ = std::fs::create_dir_all(&dir); // remember() writes platforms.json here, setup or not
         let s = Stream {
             dir,
             hooks,
-            status: Mutex::new(Status { available: cfg!(target_os = "macos"), download: ENCODER.size, ..Default::default() }),
+            status: Mutex::new(Status { available: cfg!(any(target_os = "macos", target_os = "windows")), video: cfg!(target_os = "macos"), download: if cfg!(target_os = "windows") { 0 } else { ENCODER.size }, ..Default::default() }),
             started: Mutex::new(None),
             targets: Mutex::new(targets),
             cancel: AtomicBool::new(false),
@@ -139,8 +154,16 @@ impl Stream {
         s
     }
 
+    fn local_ffmpeg(&self) -> PathBuf {
+        self.dir.join(if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" })
+    }
     fn ffmpeg(&self) -> PathBuf {
-        self.dir.join("ffmpeg")
+        let local = self.local_ffmpeg();
+        if local.exists() {
+            local
+        } else {
+            system_ffmpeg().unwrap_or(local)
+        }
     }
     fn idle_phase(&self) -> Phase {
         if self.ffmpeg().exists() { Phase::Ready } else { Phase::None }
@@ -180,15 +203,25 @@ impl Stream {
     pub fn setup(self: &Arc<Self>) -> Result<()> {
         self.begin(Phase::None, Phase::Setup, None, |s| {
             std::fs::create_dir_all(&s.dir)?;
+            if cfg!(target_os = "windows") {
+                if system_ffmpeg().is_some() {
+                    return Ok(());
+                }
+                bail!("ffmpeg is not on PATH — install it (`winget install Gyan.FFmpeg`) and restart Waddle; the one-click encoder download is for macOS/Linux only");
+            }
             download(&ENCODER, &s.dir, &|| s.cancelled(), &|n| s.status.lock().progress = n as f32 / ENCODER.size as f32)?;
             let gz = s.dir.join(ENCODER.file);
             let part = s.dir.join("ffmpeg.part");
-            let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o755).open(&part)?;
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            opts.mode(0o755);
+            let out = opts.open(&part)?;
             let ok = Command::new("/usr/bin/gunzip").arg("-c").arg(&gz).stdin(Stdio::null()).stdout(out).stderr(Stdio::null()).status()?.success();
             if !ok {
                 bail!("couldn't unpack the encoder");
             }
-            std::fs::rename(&part, s.ffmpeg())?;
+            std::fs::rename(&part, s.local_ffmpeg())?;
             let _ = std::fs::remove_file(&gz);
             Ok(())
         })
@@ -204,6 +237,9 @@ impl Stream {
         }
         t = Target { server: t.server.trim().into(), key: t.key.trim().into(), name: t.name.trim().into() };
         let out = Output::new(p, &t)?;
+        if !out.audio_only && !cfg!(target_os = "macos") {
+            bail!("Video streaming isn't available on this platform yet — use Icecast (audio-only)");
+        }
         self.begin(Phase::Ready, Phase::Connecting, Some(p), move |s| {
             s.remember(p, Some(t))?;
             s.broadcast(&out)
@@ -216,18 +252,41 @@ impl Stream {
     }
 
     fn remember(&self, p: Platform, t: Option<Target>) -> Result<()> {
+        // Serialize the prospective map and persist first; only mutate the in-memory
+        // targets after the file is safely renamed, so a failed write cannot diverge them.
         let json = {
-            let mut all = self.targets.lock();
-            match t {
-                Some(t) => all.insert(p, t),
+            let mut all = self.targets.lock().clone();
+            match &t {
+                Some(t) => all.insert(p, t.clone()),
                 None => all.remove(&p),
             };
-            serde_json::to_string_pretty(&*all)?
+            serde_json::to_string_pretty(&all)?
         };
         let tmp = self.dir.join("platforms.json.tmp");
         let _ = std::fs::remove_file(&tmp);
-        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?.write_all(json.as_bytes())?;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        opts.open(&tmp)?.write_all(json.as_bytes())?;
         std::fs::rename(&tmp, self.dir.join("platforms.json"))?;
+        match t {
+            Some(t) => self.targets.lock().insert(p, t),
+            None => self.targets.lock().remove(&p),
+        };
+        #[cfg(windows)]
+        {
+            // No unix mode bits on Windows: give the secrets file a user-only DACL
+            // (best-effort; per-user AppData ACLs are the fallback).
+            if let Ok(user) = std::env::var("USERNAME") {
+                let _ = Command::new("icacls")
+                    .args([self.dir.join("platforms.json").to_string_lossy().into_owned(), "/inheritance:r".into(), "/grant:r".into(), format!("{user}:F")])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn();
+            }
+        }
         self.list_saved();
         Ok(())
     }
@@ -447,8 +506,13 @@ impl Encoder {
         // with a picture: video on fd 0, sound on fd 3
         let (first_rx, first) = std::io::pipe()?;
         cmd.stdin(first_rx);
-        let mut sound = None;
-        let mut sound_rx = None;
+        #[allow(unused_mut)] // assigned only in the unix fd-3 block below
+        let mut sound: Option<PipeWriter> = None;
+        #[allow(unused_mut)]
+        let mut sound_rx: Option<std::io::PipeReader> = None;
+        // The fd-3 sound pipe is POSIX-only (pre_exec/dup2). On other platforms the picture
+        // path stays unavailable (draw() is a no-op there too) and sound stays unwired.
+        #[cfg(unix)]
         if !out.audio_only {
             let (rx, tx) = std::io::pipe()?;
             let fd = rx.as_raw_fd();
@@ -679,6 +743,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)] // asserts the 0o600 file mode, which only exists on unix
     #[test]
     fn keys_are_kept_private_and_tied_to_their_server() {
         use std::os::unix::fs::PermissionsExt;
@@ -694,6 +759,37 @@ mod tests {
         assert_eq!(s.status().saved[&Platform::Custom].0, "rtmp://mine/live");
         s.forget(Platform::Custom).unwrap();
         assert!(s.status().saved.is_empty() && !std::fs::read_to_string(dir.join("platforms.json")).unwrap().contains("SECRET"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn fresh_dir_is_created_and_remember_persists() {
+        let dir = std::env::temp_dir().join(format!("waddle-stream-win-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let hooks = || Hooks { tap: Box::new(|_| {}), sample_rate: Box::new(|| 48000), on_air: Arc::new(OnAir::default), log: Box::new(|_, _| {}) };
+        let s = Stream::new(dir.clone(), hooks());
+        assert!(dir.exists(), "Stream::new must create its data dir (fresh-install remember() regression)");
+        s.remember(Platform::Custom, Some(t("rtmp://mine/live", "SECRET"))).unwrap();
+        let s = Stream::new(dir.clone(), hooks());
+        assert!(!serde_json::to_string(&s.status()).unwrap().contains("SECRET"));
+        assert_eq!(s.status().saved[&Platform::Custom].0, "rtmp://mine/live");
+        s.forget(Platform::Custom).unwrap();
+        assert!(s.status().saved.is_empty() && !std::fs::read_to_string(dir.join("platforms.json")).unwrap().contains("SECRET"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn video_platforms_are_refused_off_macos_without_side_effects() {
+        let dir = std::env::temp_dir().join(format!("waddle-stream-gate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let hooks = || Hooks { tap: Box::new(|_| {}), sample_rate: Box::new(|| 48000), on_air: Arc::new(OnAir::default), log: Box::new(|_, _| {}) };
+        let s = Stream::new(dir.clone(), hooks());
+        let before = s.status().phase;
+        assert!(s.start(Platform::Twitch, t("", "live_SECRET")).is_err());
+        assert_eq!(s.status().phase, before);
+        assert!(!dir.join("platforms.json").exists(), "a refused start must not persist anything");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

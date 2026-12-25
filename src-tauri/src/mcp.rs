@@ -32,11 +32,32 @@ pub async fn serve(core: Arc<Core>) {
     }
 }
 
+/// DNS-rebinding guard: browsers send Origin; only local origins are allowed.
+/// Exact host match — `localhost.evil.com` or `tauri.localhost.evil.com` must fail.
+pub(crate) fn origin_allowed(origin: &str) -> bool {
+    let rest = if let Some(r) = origin.strip_prefix("tauri://") {
+        r // Tauri's custom scheme: only the local app host
+        // (allowed hosts are checked below: tauri://localhost is what the macOS webview sends)
+    } else if let Some(r) = origin.strip_prefix("http://") {
+        r
+    } else if let Some(r) = origin.strip_prefix("https://") {
+        r
+    } else {
+        return false;
+    };
+    let host_port = rest.split('/').next().unwrap_or("");
+    let host_port = host_port.rsplit('@').next().unwrap_or(host_port);
+    let host = host_port.strip_prefix('[').and_then(|h| h.split(']').next()).unwrap_or_else(|| host_port.split(':').next().unwrap_or(host_port));
+    if origin.starts_with("tauri://") {
+        host == "localhost"
+    } else {
+        matches!(host, "localhost" | "127.0.0.1" | "::1" | "tauri.localhost")
+    }
+}
+
 async fn handle(State(core): State<Arc<Core>>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
-    // DNS-rebinding guard: browsers send Origin; only allow local origins.
     if let Some(origin) = headers.get("origin").and_then(|o| o.to_str().ok()) {
-        let ok = ["http://localhost", "http://127.0.0.1", "tauri://", "http://tauri.localhost"].iter().any(|p| origin.starts_with(p));
-        if !ok {
+        if !origin_allowed(origin) {
             return (StatusCode::FORBIDDEN, "forbidden origin").into_response();
         }
     }
@@ -89,7 +110,7 @@ async fn handle_message(core: &Arc<Core>, msg: &Value) -> Option<Value> {
     })
 }
 
-fn tool_defs() -> Value {
+pub(crate) fn tool_defs() -> Value {
     let plan_props = json!({
         "from_track_id": {"type": "integer"},
         "to_track_id": {"type": "integer"},
@@ -157,6 +178,12 @@ fn tool_defs() -> Value {
         {"name": "deck_queue_remove", "description": "Remove an item (by item_id from get_status) from a deck's queue, or clear the whole queue with all=true.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "item_id": {"type": "integer"}, "all": {"type": "boolean"}}, "required": ["deck"]}},
         {"name": "search_audius", "description": "Search Audius (free, legal streaming from independent artists) for tracks that aren't in the local library. Returns audius_id, title, artist, genre, duration, license, the BPM tagged on Audius (often half/double — trust our analysis after adding) and track_id if already added. Major-label releases are usually NOT on Audius.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}},
         {"name": "add_from_audius", "description": "Add an Audius track (audius_id from search_audius) to the library: it's streamed and analyzed (takes a few seconds), then usable everywhere by its returned track_id (deck_queue_add, queue_tracks, play_next…).", "inputSchema": {"type": "object", "properties": {"audius_id": {"type": "string"}}, "required": ["audius_id"]}},
+        {"name": "search_archive", "description": "Search the Internet Archive (free, legal streaming: netlabel releases and open collections). Items are releases — each result is one audio file of an item. Returns archive_id (ia:<item>/<file>), title, artist, genre, duration, license and track_id if already added. Our analysis after adding decides BPM/key.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}, "min_seconds": {"type": "number", "description": "Minimum length in seconds (default 30; set to 1 to include short samples and sounds)"}}, "required": ["query"]}},
+        {"name": "add_from_archive", "description": "Add an Internet Archive file (archive_id from search_archive) to the library: fetched into memory and analyzed, then usable everywhere by its returned track_id (deck_queue_add, queue_tracks, play_next…).", "inputSchema": {"type": "object", "properties": {"archive_id": {"type": "string"}}, "required": ["archive_id"]}},
+        {"name": "search_jamendo", "description": "Search Jamendo (independent artists, CC licences). Needs a free JAMENDO_CLIENT_ID in Waddle's environment (devportal.jamendo.com); errors with instructions if unset. Returns jamendo_id, title, artist, genre, duration, license and track_id if already added.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}, "min_seconds": {"type": "number", "description": "Minimum length in seconds (default 30; set to 1 to include short samples and sounds)"}}, "required": ["query"]}},
+        {"name": "add_from_jamendo", "description": "Add a Jamendo track (jamendo_id from search_jamendo) to the library: streamed into memory and analyzed, then usable everywhere by its returned track_id.", "inputSchema": {"type": "object", "properties": {"jamendo_id": {"type": "string"}}, "required": ["jamendo_id"]}},
+        {"name": "search_youtube", "description": "Search YouTube by keyword (via yt-dlp; no API key needed, yt-dlp must be installed). Returns youtube_id (yt:<videoId>), title, artist/channel, duration, views and track_id if already added.", "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}, "min_seconds": {"type": "number", "description": "Minimum length in seconds (default 30; set to 1 to include short clips and sounds)"}}, "required": ["query"]}},
+        {"name": "add_from_youtube", "description": "Add a YouTube video's audio to the library: the audio is extracted with yt-dlp (mp3) into memory, analyzed, then usable everywhere by its returned track_id (deck_queue_add, queue_tracks, play_next…).", "inputSchema": {"type": "object", "properties": {"youtube_id": {"type": "string"}}, "required": ["youtube_id"]}},
         {"name": "deck_play", "description": "Press PLAY or PAUSE on a deck. An empty deck takes the first item of its queue, cued; PLAY then brings it in beat-matched on the other deck's next bar — or, with in_bars (e.g. 8, 16, 32), on the other deck's next in_bars-bar phrase, so the first track plays alone for a while. With nothing else playing it starts right away.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "play": {"type": "boolean"}, "in_bars": {"type": "number"}}, "required": ["deck"]}},
         {"name": "make_stems", "description": "ONLY for genre flips the user asked for: the vocals (or instrumental) of songs retimed to a tempo a deck can't beat-match, and/or re-keyed, as NEW hidden library tracks to queue with deck_queue_add. Refused without target_bpm / semitones / match_key_of, or when the song already beat-matches the target: for vocals-only or instrumental, put the normal song on a deck and use set_deck_stems (its VOCALS / MUSIC buttons). part=vocals (a cappella) or instrumental. target_bpm retimes WITH THE PITCH KEPT (key lock) — e.g. 174 to put 125-128 BPM pop vocals over drum & bass; feel auto picks full-, half- or double-time, whichever stretches least (or force full/half). match_key_of=a track id transposes the stem (±3 semitones, formants kept) into a compatible key with that track (e.g. the bed); or give semitones. Vocal stems get sections from where the singing is: intro, verse, hook (the chorus), break, outro — use section \"hook\" / \"hook 2\" with deck_queue_add. Separation takes a few seconds per song (GPU) the first time; the call waits up to ~100 s; if something is still 'working', call again with the same arguments (nothing is redone).", "inputSchema": {"type": "object", "properties": {
             "track_ids": {"type": "array", "items": {"type": "integer"}},
@@ -173,7 +200,7 @@ fn tool_defs() -> Value {
         {"name": "deck_fx", "description": "Beat FX on a deck, in time with its beat (like a DJ mixer's beat FX). effect: echo (repeats every `beats`; tail rings on after it's off — echo outs), delay (single slap), ping_pong (repeats bouncing left/right), spiral (long, darkening repeats — builds), reverb (beats = size: 1 room … 16 huge hall; tail rings on), flanger / phaser (sweep over `beats`, e.g. 16 or 32 for a build), trans (chops the sound on/off every `beats`, e.g. 1/4 or 1/8), roll (repeats the last `beats` slice, e.g. 1 → 1/2 → 1/4 into a drop; the song carries on underneath). level 0..1 (amount / depth). on true/false (omit = toggle). for_beats: switch itself off after that many beats (e.g. echo 1 beat for_beats 4 on the outgoing track as its last bar plays, then it rings out). Omitted values keep the current ones; a new effect starts with its usual length. It starts on the next beat (quantize).", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "effect": {"type": "string", "enum": ["echo", "delay", "ping_pong", "spiral", "reverb", "flanger", "phaser", "trans", "roll"]}, "beats": {"type": "number"}, "level": {"type": "number"}, "on": {"type": "boolean"}, "for_beats": {"type": "number"}}, "required": ["deck"]}},
         {"name": "edit_beatgrid", "description": "Fix the beat grid of the song on a deck when its beats or bars are off (mixes drift, the bass swap or loops land off the beat, the downbeat is wrong). op: shift (value = ms, e.g. -10 moves the grid 10 ms earlier), downbeat_here (the playhead is on beat 1 of a bar), beat_here (snap the nearest beat line to the playhead), bpm (value = the true BPM), bpm_nudge (value = ±BPM), double / half (wrong tempo octave, e.g. 87 → 174), reset (back to the analyzed grid). Saved to the library.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}, "op": {"type": "string", "enum": ["shift", "downbeat_here", "beat_here", "bpm", "bpm_nudge", "double", "half", "reset"]}, "value": {"type": "number"}}, "required": ["deck", "op"]}},
         {"name": "playlists", "description": "The listener's playlists (their own crates — prefer them when they name one: 'play my Peak Time playlist'). action: list (every playlist with its track ids), create (name + track_ids, e.g. save the set you just played; or name + rules for an intelligent playlist), add (id + track_ids appended), rate (track_ids + stars 0-5). rules: {text, genre, artist, bpm_min, bpm_max, energy_min, energy_max, keys: [camelot], compatible_with: camelot, rating_min, limit}.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "create", "add", "rate"]}, "id": {"type": "integer"}, "name": {"type": "string"}, "track_ids": {"type": "array", "items": {"type": "integer"}}, "rules": {"type": "object"}, "stars": {"type": "integer"}}, "required": ["action"]}},
-        {"name": "sampler", "description": "The 16-slot sampler, played over the mix (pads start on the next beat; loops on the next bar, in the mix's tempo). action: list (the slots), play (slot 1-16 — a one-shot like an air horn, riser, impact, kick, clap, snare roll, sub drop, laser…; a playing loop stops), stop (slot), grab (slot + deck + beats: capture that many beats of the song on a deck, from the beat it's on, as a loop — e.g. grab 4 beats of a vocal or drum break and layer it later), assign (slot + builtin name). Built-ins: Air horn, Siren, Riser, Impact, Kick, Clap, Snare roll, Laser, Downlifter, Rewind, Hi-hat, Sub drop, Vox hey, Noise sweep, Gunshot, Scratch. Use one-shots sparingly — a riser over a build's last 4 bars, an impact or sub drop ON the drop, a snare roll into it.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "play", "stop", "grab", "assign"]}, "slot": {"type": "integer", "minimum": 1, "maximum": 16}, "deck": {"type": "integer", "enum": [1, 2]}, "beats": {"type": "number"}, "builtin": {"type": "string"}}, "required": ["action"]}},
+        {"name": "sampler", "description": "The 16-slot sampler, played over the mix (pads start on the next beat; loops on the next bar, in the mix's tempo). action: list (the slots), play (slot 1-16 — a one-shot like an air horn, riser, impact, kick, clap, snare roll, sub drop, laser…; a playing loop stops), stop (slot), grab (slot + deck + beats: capture that many beats of the song on a deck, from the beat it's on, as a loop — e.g. grab 4 beats of a vocal or drum break and layer it later), assign (slot + builtin name, or slot + file = absolute path to an audio file to load as the pad's sound, or slot + clear=true to empty it). Built-ins: Air horn, Siren, Riser, Impact, Kick, Clap, Snare roll, Laser, Downlifter, Rewind, Hi-hat, Sub drop, Vox hey, Noise sweep, Gunshot, Scratch. Use one-shots sparingly — a riser over a build's last 4 bars, an impact or sub drop ON the drop, a snare roll into it.", "inputSchema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list", "play", "stop", "grab", "assign"]}, "slot": {"type": "integer", "minimum": 1, "maximum": 16}, "deck": {"type": "integer", "enum": [1, 2]}, "beats": {"type": "number"}, "builtin": {"type": "string"}, "file": {"type": "string", "description": "absolute path to an audio file to load into the slot"}, "clear": {"type": "boolean"}}, "required": ["action"]}},
         {"name": "record_mix", "description": "Record the mix (the master output, as heard) to a WAV file in ~/Music/Waddle/Recordings. on=true starts, on=false stops and returns the file. video=true makes it a video instead: an MP4 with visuals that follow the music and the track titles, rendered after it stops (when the listener asks for a video of the set). Use when the listener asks to record / save the set.", "inputSchema": {"type": "object", "properties": {"on": {"type": "boolean"}, "video": {"type": "boolean"}}, "required": ["on"]}},
         {"name": "exit_loop", "description": "Leave a loop or part on a deck (e.g. a lyric loop) and keep playing the whole song from where it is; the deck's queue carries on after it. Its vocals / music setting stays — use set_deck_stems to bring the music back.", "inputSchema": {"type": "object", "properties": {"deck": {"type": "integer", "enum": [1, 2]}}, "required": ["deck"]}},
         {"name": "find_lyric", "description": "Where a lyric is sung, from the song's own vocals (Whisper, word-timed; the first time for a song takes a few seconds — the very first use sets up and downloads the model, ~1.6 GB, a few minutes). With track_id: every place the phrase is sung in that song, with its time, the line around it and the whole bars a loop of it takes (start_bar/end_bar, 0-based from the first downbeat, for deck_queue_add). Without track_id: searches every song whose lyrics are already known. Matching ignores case and punctuation and allows small mis-hearings. If nothing matches, the song's lines are returned so you can pick the right words.", "inputSchema": {"type": "object", "properties": {"phrase": {"type": "string"}, "track_id": {"type": "integer"}, "bars": {"type": "number", "description": "loop length in bars (default: the shortest of 1, 2, 4, 8, 16 that holds the phrase)"}}, "required": ["phrase"]}},
@@ -242,6 +269,30 @@ fn gesture(core: &Arc<Core>, name: &str, a: &Value) {
         "add_from_audius" => {
             let Some(aid) = a["audius_id"].as_str() else { return };
             json!({"kind": "audius_add", "audius_id": aid, "label": "Add from Audius"})
+        }
+        "search_archive" => match a["query"].as_str() {
+            Some(q) if !q.trim().is_empty() => json!({"kind": "archive_search", "query": q.trim(), "label": format!("Searching the Internet Archive for “{}”", q.trim())}),
+            _ => return,
+        },
+        "add_from_archive" => {
+            let Some(aid) = a["archive_id"].as_str() else { return };
+            json!({"kind": "archive_add", "archive_id": aid, "label": "Add from the Internet Archive"})
+        }
+        "search_jamendo" => match a["query"].as_str() {
+            Some(q) if !q.trim().is_empty() => json!({"kind": "jamendo_search", "query": q.trim(), "label": format!("Searching Jamendo for “{}”", q.trim())}),
+            _ => return,
+        },
+        "add_from_jamendo" => {
+            let Some(jid) = a["jamendo_id"].as_str() else { return };
+            json!({"kind": "jamendo_add", "jamendo_id": jid, "label": "Add from Jamendo"})
+        }
+        "search_youtube" => match a["query"].as_str() {
+            Some(q) if !q.trim().is_empty() => json!({"kind": "youtube_search", "query": q.trim(), "label": format!("Searching YouTube for “{}”", q.trim())}),
+            _ => return,
+        },
+        "add_from_youtube" => {
+            let Some(yid) = a["youtube_id"].as_str() else { return };
+            json!({"kind": "youtube_add", "youtube_id": yid, "label": "Add from YouTube"})
         }
         "deck_queue_add" => {
             let (Some(d), Some(id)) = (deck_n(a), a["track_id"].as_i64()) else { return };
@@ -379,7 +430,7 @@ fn human_guard(core: &Arc<Core>, name: &str, a: &Value) -> Option<String> {
     None
 }
 
-fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
+pub(crate) fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
     let e = |e: anyhow::Error| e.to_string();
     if let Some(msg) = human_guard(core, name, a) {
         return Err(msg);
@@ -627,6 +678,63 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             core.log("dj", format!("Added from Audius: {name}"));
             Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
         }
+        "search_archive" => {
+            let q = a["query"].as_str().ok_or("query required")?;
+            let limit = a["limit"].as_u64().unwrap_or(15).min(40) as usize;
+            let res = core.ia_search(q, limit, a["min_seconds"].as_f64().unwrap_or(30.0)).map_err(e)?;
+            let list: Vec<Value> = res
+                .iter()
+                .map(|t| json!({"archive_id": t.id, "title": t.title, "artist": t.artist, "genre": t.genre, "duration": fmt_dur(t.duration), "license": t.license, "track_id": t.track_id}))
+                .collect();
+            Ok(json!({"count": list.len(), "tracks": list}))
+        }
+        "add_from_archive" => {
+            let aid = a["archive_id"].as_str().ok_or("archive_id required")?;
+            let t = crate::ia::track(aid).map_err(e)?;
+            let name = format!("{} – {}", t.artist, t.title);
+            let id = core.ia_add(t).map_err(e)?;
+            let an = core.analysis_of(id).map_err(e)?;
+            core.log("dj", format!("Added from the Internet Archive: {name}"));
+            Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
+        }
+        "search_jamendo" => {
+            let q = a["query"].as_str().ok_or("query required")?;
+            let limit = a["limit"].as_u64().unwrap_or(15).min(40) as usize;
+            let res = core.jam_search(q, limit, a["min_seconds"].as_f64().unwrap_or(30.0)).map_err(e)?;
+            let list: Vec<Value> = res
+                .iter()
+                .map(|t| json!({"jamendo_id": t.id, "title": t.title, "artist": t.artist, "genre": t.genre, "duration": fmt_dur(t.duration), "license": t.license, "track_id": t.track_id}))
+                .collect();
+            Ok(json!({"count": list.len(), "tracks": list}))
+        }
+        "add_from_jamendo" => {
+            let jid = a["jamendo_id"].as_str().ok_or("jamendo_id required")?;
+            let t = crate::jam::track(jid).map_err(e)?;
+            let name = format!("{} – {}", t.artist, t.title);
+            let id = core.jam_add(t).map_err(e)?;
+            let an = core.analysis_of(id).map_err(e)?;
+            core.log("dj", format!("Added from Jamendo: {name}"));
+            Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
+        }
+        "search_youtube" => {
+            let q = a["query"].as_str().ok_or("query required")?;
+            let limit = a["limit"].as_u64().unwrap_or(15).min(40) as usize;
+            let res = core.yt_search(q, limit, a["min_seconds"].as_f64().unwrap_or(30.0)).map_err(e)?;
+            let list: Vec<Value> = res
+                .iter()
+                .map(|t| json!({"youtube_id": t.id, "title": t.title, "artist": t.artist, "genre": t.genre, "duration": fmt_dur(t.duration), "views": t.plays, "track_id": t.track_id}))
+                .collect();
+            Ok(json!({"count": list.len(), "tracks": list}))
+        }
+        "add_from_youtube" => {
+            let yid = a["youtube_id"].as_str().ok_or("youtube_id required")?;
+            let t = crate::youtube::track(yid).map_err(e)?;
+            let name = format!("{} – {}", t.artist, t.title);
+            let id = core.yt_add(t).map_err(e)?;
+            let an = core.analysis_of(id).map_err(e)?;
+            core.log("dj", format!("Added from YouTube: {name}"));
+            Ok(json!({"ok": true, "track_id": id, "name": name, "bpm": an.bpm, "camelot": an.camelot, "total_bars": an.bars, "sections": an.sections}))
+        }
         "make_stems" => {
             let ids: Vec<i64> = a["track_ids"].as_array().map(|v| v.iter().filter_map(|x| x.as_i64()).collect()).unwrap_or_default();
             if ids.is_empty() {
@@ -789,7 +897,9 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
                 }
                 "assign" => {
                     let s = need()?;
-                    Ok(json!({"ok": true, "message": core.sampler_assign(s, a["builtin"].as_str().map(String::from), None, false).map_err(e)?}))
+                    let builtin = a["builtin"].as_str().map(String::from);
+                    let file = a["file"].as_str().map(String::from);
+                    Ok(json!({"ok": true, "message": core.sampler_assign(s, builtin, file, a["clear"].as_bool().unwrap_or(false)).map_err(e)?}))
                 }
                 other => Err(format!("unknown action {other}")),
             }
@@ -913,13 +1023,18 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             Ok(json!({"ok": true}))
         }
         "import_music" => {
-            let home = std::env::var("HOME").unwrap_or_default();
+            let home = if cfg!(target_os = "windows") {
+                std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"))
+            } else {
+                std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))
+            }
+            .unwrap_or_default();
             let paths: Vec<std::path::PathBuf> = a["paths"]
                 .as_array()
                 .ok_or("paths required")?
                 .iter()
                 .filter_map(|v| v.as_str())
-                .map(|raw| match raw.strip_prefix("~/") {
+                .map(|raw| match raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
                     Some(rest) => std::path::Path::new(&home).join(rest),
                     None => std::path::PathBuf::from(raw),
                 })
@@ -937,5 +1052,37 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             Ok(json!({"ok": true}))
         }
         _ => Err(format!("unknown tool {name}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origin_guard_allows_only_exact_local_hosts() {
+        for ok in [
+            "http://localhost",
+            "http://localhost:1420",
+            "https://localhost:8443",
+            "http://127.0.0.1:7337",
+            "http://[::1]:7337",
+            "http://tauri.localhost",
+            "tauri://localhost",
+        ] {
+            assert!(origin_allowed(ok), "{ok} should be allowed");
+        }
+        for bad in [
+            "http://localhost.evil.com",
+            "http://tauri.localhost.evil.com",
+            "http://evil.com",
+            "https://127.0.0.1.evil.com",
+            "file:///etc/passwd",
+            "http://evil.com@localhost.evil.com",
+            "tauri://evil.com",
+            "",
+        ] {
+            assert!(!origin_allowed(bad), "{bad} must be refused");
+        }
     }
 }

@@ -295,7 +295,7 @@ impl Core {
     /// re-plan from it (their pick says where they want the set to go); without the AI, make
     /// sure at least the next track still mixes from it.
     fn adapt_to_human_pick(self: &Arc<Self>, id: i64) {
-        let agent_free = self.claude.lock().is_some() && !self.dj.lock().agent_running && self.settings.lock().ai.auto_extend;
+        let agent_free = crate::agent::available(self) && !self.dj.lock().agent_running && self.settings.lock().ai.auto_extend;
         if agent_free {
             crate::agent::spawn_adapt(self.clone(), id);
             return;

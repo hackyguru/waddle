@@ -6,3 +6,26 @@ src-tauri/gen
 __pycache__
 *.pyc
 release/out
+graphify-out/
+# local secrets / env files — never commit these
+.env
+.env.*
+*.key
+*.pem
+*.p12
+# local music and audio/video files — never commit these
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.aif
+*.aiff
+*.wma
+*.opus
+*.mp4
+*.m4v
+# local app data / logs
+settings.json
+*.log

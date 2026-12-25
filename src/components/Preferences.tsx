@@ -103,6 +103,21 @@ export function Preferences() {
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [ctl, setCtl] = useState<ControllerStatus | null>(null);
   const [claude, setClaude] = useState<string | null>(null);
+  const [opencode, setOpencode] = useState<string | null>(null);
+  const [ocModels, setOcModels] = useState<string[]>([]);
+  const [ocCustom, setOcCustom] = useState(false);
+  const [compatModels, setCompatModels] = useState<string[]>([]);
+  const [fetchingModels, setFetchingModels] = useState(false);
+  const ocVal = draft?.ai.opencode_model ?? "";
+  const fetchCompat = () => {
+    if (!draft) return;
+    setFetchingModels(true);
+    api
+      .aiFetchModels(draft.ai.openai_compatible.base_url, draft.ai.openai_compatible.api_key)
+      .then(setCompatModels)
+      .catch((e) => toast(String(e)))
+      .finally(() => setFetchingModels(false));
+  };
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<string[]>([]);
   const loadFolders = () => api.getFolders().then((f) => setFolders(Array.isArray(f) ? f : [])).catch(() => {});
@@ -111,10 +126,27 @@ export function Preferences() {
   }, [show, tab]);
 
   useEffect(() => {
+    if (!show || tab !== "ai") return;
+    setOcCustom(false);
+    api
+      .opencodeModels()
+      .then(setOcModels)
+      .catch(() => setOcModels([]));
+  }, [show, tab]);
+
+  // switching providers resets the "custom model" toggle so it can't leak across providers
+  useEffect(() => {
+    setOcCustom(false);
+  }, [draft?.ai.provider]);
+
+  useEffect(() => {
     if (!show) return;
     api.getSettings().then(setDraft);
     api.listAudioDevices().then(setDevices);
-    api.connectionInfo().then((i) => setClaude(i.claude_path));
+    api.connectionInfo().then((i) => {
+      setClaude(i.claude_path);
+      setOpencode(i.opencode_path);
+    });
   }, [show]);
 
   // pick up bindings saved by MIDI Learn so Apply doesn't overwrite them
@@ -467,18 +499,89 @@ export function Preferences() {
           {tab === "ai" && (
             <>
               <h3>AI DJ</h3>
-              <Row label="Claude Code">{claude ? <span className="ok">
-                    <span className="status-dot on" />
-                    {claude}
-                  </span> : <span className="pref-error">Not found</span>}</Row>
+              <Row label="AI provider">
+                <select value={draft.ai.provider} onChange={(e) => set((d) => void (d.ai.provider = e.target.value))}>
+                  <option value="claude">Claude Code</option>
+                  <option value="opencode">OpenCode</option>
+                  <option value="openai">OpenAI API</option>
+                  <option value="openai_compatible">OpenAI-compatible endpoint</option>
+                </select>
+              </Row>
+              {draft.ai.provider === "opencode" ? (
+                <>
+                  <Row label="OpenCode">
+                    {opencode ? (
+                      <span className="ok">
+                        <span className="status-dot on" />
+                        {opencode}
+                      </span>
+                    ) : (
+                      <span className="pref-error">Not found</span>
+                    )}
+                  </Row>
+                  <Row label="Model" hint="Fetched from OpenCode">
+                    <span className="row-inline">
+                      <select value={ocCustom || (ocVal && !ocModels.includes(ocVal)) ? "__custom" : ocVal} onChange={(e) => { const v = e.target.value; if (v === "__custom") setOcCustom(true); else { setOcCustom(false); set((d) => void (d.ai.opencode_model = v || null)); } }}>
+                        <option value="">OpenCode default</option>
+                        {ocModels.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                        <option value="__custom">Custom…</option>
+                      </select>
+                      {(ocCustom || (ocVal && !ocModels.includes(ocVal))) && (
+                        <input type="text" placeholder="provider/model" value={ocVal} onChange={(e) => set((d) => void (d.ai.opencode_model = e.target.value || null))} />
+                      )}
+                    </span>
+                  </Row>
+                </>
+              ) : draft.ai.provider === "openai" ? (
+                <>
+                  <Row label="API key" hint="Blank = OPENAI_API_KEY env var">
+                    <input type="password" autoComplete="off" placeholder="sk-…" value={draft.ai.openai.api_key} onChange={(e) => set((d) => void (d.ai.openai.api_key = e.target.value))} />
+                  </Row>
+                  <Row label="Model">
+                    <input type="text" placeholder="gpt-4.1" value={draft.ai.openai.model} onChange={(e) => set((d) => void (d.ai.openai.model = e.target.value))} />
+                  </Row>
+                  <Row label="Endpoint"><span className="dim">api.openai.com/v1</span></Row>
+                </>
+              ) : draft.ai.provider === "openai_compatible" ? (
+                <>
+                  <Row label="Base URL" hint="e.g. http://localhost:11434/v1">
+                    <input type="text" placeholder="http://localhost:11434/v1" value={draft.ai.openai_compatible.base_url} onChange={(e) => set((d) => void (d.ai.openai_compatible.base_url = e.target.value))} />
+                  </Row>
+                  <Row label="API key" hint="Blank for local servers">
+                    <input type="password" autoComplete="off" value={draft.ai.openai_compatible.api_key} onChange={(e) => set((d) => void (d.ai.openai_compatible.api_key = e.target.value))} />
+                  </Row>
+                  <Row label="Model" hint="Fetch fills suggestions">
+                    <span className="row-inline">
+                      <input type="text" list="ai-models" placeholder="model id" value={draft.ai.openai_compatible.model} onChange={(e) => set((d) => void (d.ai.openai_compatible.model = e.target.value))} />
+                      <button className="btn" disabled={fetchingModels} onClick={fetchCompat}>{fetchingModels ? "Fetching…" : "Fetch models"}</button>
+                      <datalist id="ai-models">{compatModels.map((m) => (<option key={m} value={m} />))}</datalist>
+                    </span>
+                  </Row>
+                </>
+              ) : (
+                <>
+                  <Row label="Claude Code">
+                    {claude ? (
+                      <span className="ok">
+                        <span className="status-dot on" />
+                        {claude}
+                      </span>
+                    ) : (
+                      <span className="pref-error">Not found</span>
+                    )}
+                  </Row>
+                  <Row label="Model" hint="Empty = default">
+                    <input type="text" placeholder="default" value={draft.ai.claude_model ?? ""} onChange={(e) => set((d) => void (d.ai.claude_model = e.target.value || null))} />
+                  </Row>
+                </>
+              )}
               <Row label="Keep the set going">
                 <Toggle on={draft.ai.auto_extend} onChange={(v) => set((d) => void (d.ai.auto_extend = v))} />
               </Row>
               <Row label="AI cursor">
                 <Toggle on={draft.ai.cursor} onChange={(v) => set((d) => void (d.ai.cursor = v))} />
-              </Row>
-              <Row label="Model" hint="Empty = default">
-                <input type="text" placeholder="default" value={draft.ai.model ?? ""} onChange={(e) => set((d) => void (d.ai.model = e.target.value || null))} />
               </Row>
             </>
           )}

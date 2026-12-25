@@ -75,15 +75,62 @@ impl Default for LibrarySettings {
 pub struct AiSettings {
     /// Call the AI again automatically when the queue runs low.
     pub auto_extend: bool,
-    /// Optional `--model` for Claude Code (e.g. "sonnet", "opus"). None = Claude Code's default.
+    /// Legacy single model field (pre-multi-provider), migrated into the per-provider
+    /// fields on load (`Settings::load` takes it) and cleared on save; `None` is not serialized.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     /// Act out every AI action on screen with the AI cursor (and wait for it).
     pub cursor: bool,
+    /// Which AI drives the DJ: "claude" (Claude Code CLI), "opencode" (OpenCode CLI),
+    /// "openai" (OpenAI API) or "openai_compatible" (any OpenAI-compatible endpoint).
+    pub provider: String,
+    /// Claude Code `--model` alias ("sonnet", "opus"); None = Claude Code's default.
+    pub claude_model: Option<String>,
+    /// OpenCode model id ("provider/model#variant"); None = OpenCode's default.
+    pub opencode_model: Option<String>,
+    /// OpenAI API settings (used when provider == "openai").
+    pub openai: OpenAiSettings,
+    /// OpenAI-compatible endpoint settings (used when provider == "openai_compatible").
+    pub openai_compatible: OpenAiSettings,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct OpenAiSettings {
+    /// API key. Blank = fall back to OPENAI_API_KEY (OpenAI provider only).
+    pub api_key: String,
+    pub model: String,
+    /// e.g. "https://api.openai.com/v1" or "http://localhost:11434/v1". Blank = provider default.
+    pub base_url: String,
+}
+
+impl OpenAiSettings {
+    /// The effective endpoint: configured base_url, else the provider's default.
+    pub fn endpoint(&self, default_base: &str) -> String {
+        let b = self.base_url.trim().trim_end_matches('/');
+        if b.is_empty() {
+            default_base.to_string()
+        } else {
+            b.to_string()
+        }
+    }
+    /// Configured key, else the OPENAI_API_KEY env var (OpenAI provider only).
+    pub fn key(&self, allow_env: bool) -> String {
+        let k = self.api_key.trim();
+        if !k.is_empty() {
+            return k.to_string();
+        }
+        if allow_env {
+            std::env::var("OPENAI_API_KEY").unwrap_or_default().trim().to_string()
+        } else {
+            String::new()
+        }
+    }
 }
 
 impl Default for AiSettings {
     fn default() -> Self {
-        AiSettings { auto_extend: true, model: None, cursor: true }
+        AiSettings { auto_extend: true, model: None, cursor: true, provider: "claude".into(), claude_model: None, opencode_model: None, openai: OpenAiSettings::default(), openai_compatible: OpenAiSettings::default() }
     }
 }
 
@@ -103,7 +150,33 @@ pub fn path(data_dir: &Path) -> PathBuf {
 
 impl Settings {
     pub fn load(data_dir: &Path) -> Settings {
-        std::fs::read_to_string(path(data_dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let mut s: Settings = std::fs::read_to_string(path(data_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        // migrate the legacy single model field into the active provider's field
+        if let Some(m) = s.ai.model.take() {
+            match s.ai.provider.trim().to_ascii_lowercase().as_str() {
+                "opencode" => {
+                    if s.ai.opencode_model.is_none() {
+                        s.ai.opencode_model = Some(m);
+                    }
+                }
+                "openai" => {
+                    if s.ai.openai.model.trim().is_empty() {
+                        s.ai.openai.model = m;
+                    }
+                }
+                "openai_compatible" => {
+                    if s.ai.openai_compatible.model.trim().is_empty() {
+                        s.ai.openai_compatible.model = m;
+                    }
+                }
+                _ => {
+                    if s.ai.claude_model.is_none() {
+                        s.ai.claude_model = Some(m);
+                    }
+                }
+            }
+        }
+        s
     }
 
     pub fn save(&self, data_dir: &Path) -> anyhow::Result<()> {
@@ -117,5 +190,61 @@ impl Settings {
     pub fn apply_globals(&self) {
         crate::automix::set_sync_range(self.mixing.sync_range_pct);
         crate::analysis::set_bpm_range(self.library.bpm_min, self.library.bpm_max);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_with(ai_json: &str) -> AiSettings {
+        let dir = std::env::temp_dir().join(format!("waddle-settings-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(path(&dir), format!("{{\"ai\": {ai_json}}}")).unwrap();
+        let s = Settings::load(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        s.ai
+    }
+
+    #[test]
+    fn legacy_model_migrates_to_the_active_provider_field() {
+        let a = load_with("{\"provider\":\"opencode\",\"model\":\"opencode-go/deepseek-v4.1-flash\"}");
+        assert_eq!(a.opencode_model.as_deref(), Some("opencode-go/deepseek-v4.1-flash"));
+        assert!(a.model.is_none() && a.claude_model.is_none() && a.openai.model.is_empty());
+
+        let b = load_with("{\"provider\":\"claude\",\"model\":\"sonnet\"}");
+        assert_eq!(b.claude_model.as_deref(), Some("sonnet"));
+        assert!(b.model.is_none());
+
+        let c = load_with("{\"provider\":\"openai\",\"model\":\"gpt-4.1\"}");
+        assert_eq!(c.openai.model, "gpt-4.1");
+        assert!(c.model.is_none());
+
+        let d = load_with("{\"provider\":\"openai_compatible\",\"model\":\"llama3\"}");
+        assert_eq!(d.openai_compatible.model, "llama3");
+        assert!(d.model.is_none());
+    }
+
+    #[test]
+    fn explicit_provider_model_wins_over_legacy() {
+        let a = load_with("{\"provider\":\"opencode\",\"model\":\"old/model\",\"opencode_model\":\"new/model\"}");
+        assert_eq!(a.opencode_model.as_deref(), Some("new/model"));
+        assert!(a.model.is_none());
+    }
+
+    #[test]
+    fn legacy_model_is_not_serialized_after_load() {
+        let a = load_with("{\"provider\":\"openai\",\"model\":\"gpt-4.1\"}");
+        let v = serde_json::to_value(&a).unwrap();
+        assert!(v.get("model").is_none(), "legacy model is not written back: {v}");
+        assert_eq!(v["openai"]["model"], "gpt-4.1");
+    }
+
+    #[test]
+    fn openai_settings_defaults_and_env_key() {
+        let cfg = OpenAiSettings::default();
+        assert_eq!(cfg.endpoint("https://api.openai.com/v1"), "https://api.openai.com/v1");
+        let with_base = OpenAiSettings { base_url: "http://localhost:11434/v1/".into(), ..Default::default() };
+        assert_eq!(with_base.endpoint("https://api.openai.com/v1"), "http://localhost:11434/v1");
     }
 }

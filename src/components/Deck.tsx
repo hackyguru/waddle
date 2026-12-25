@@ -3,7 +3,7 @@ import { useLayout } from "../lib/layout";
 import { usePalette } from "./Palette";
 import { FxUnit, PerfRow, TempoSlider } from "./DeckPerf";
 import { GridPanel } from "./Grid";
-import { api, revealSong, songIdOf, usePlaylists, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
+import { api, revealSong, songIdOf, streamSrc, usePlaylists, fmtTime, getAnalysis, livePos, loadCues, rememberCues, toast, shiftCamelot, useArtwork, useCues, useStore } from "../lib/api";
 import { OverviewWave } from "./Waveforms";
 import { DeckQueue } from "./DeckQueue";
 import { useDrag, useDropOver } from "../lib/drag";
@@ -379,7 +379,7 @@ export function Deck({ deck }: { deck: number }) {
           </div>
           <div className="artist">
             <span className="artist-name">{track?.artist}</span>
-            {track?.path.startsWith("audius://") && <span className="src-badge">Audius</span>}
+            {streamSrc(track) && <span className="src-badge">{streamSrc(track)}</span>}
             {track?.path.startsWith("stem://") && (
               <span className="src-badge stem">{track.path.includes("/vocals") ? "Vocals" : "Instr"}</span>
             )}

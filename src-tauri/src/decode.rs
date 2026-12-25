@@ -28,17 +28,79 @@ impl Decoded {
     }
 }
 
-/// Decode a library track: a local file, or an Audius stream (fetched into memory for this session).
+/// Streamed sources: one retry on a failed fetch (transient network aborts were
+/// landing tracks permanently in `error` status).
+fn fetch_stream<F: Fn() -> Result<std::sync::Arc<Vec<u8>>>>(f: F) -> Result<std::sync::Arc<Vec<u8>>> {
+    match f() {
+        Ok(b) => Ok(b),
+        Err(e1) => {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            f().map_err(|e2| anyhow!("{e1}; retry also failed: {e2}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ext_from_url_parses_extension() {
+        assert_eq!(ext_from_url("https://cdn.example.com/a/b.flac?x=1").as_deref(), Some("flac"));
+        assert_eq!(ext_from_url("https://cdn.example.com/a/b.MP3"), Some("mp3".to_string()));
+        assert_eq!(ext_from_url("https://cdn.example.com/a/noext"), None);
+        assert_eq!(ext_from_url("https://cdn.example.com/a/b.toolongext"), None);
+    }
+}
+
+pub(crate) fn ext_from_url(url: &str) -> Option<String> {
+    let path = url.split('?').next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())?;
+    (!ext.is_empty() && ext.len() <= 5).then_some(ext)
+}
+
+fn decode_bytes(bytes: std::sync::Arc<Vec<u8>>, ext: &str) -> Result<Decoded> {
+    let mut hint = Hint::new();
+    hint.with_extension(ext);
+    let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(SharedBytes(bytes))), Default::default());
+    decode_stream(mss, hint)
+}
+
+/// Decode a library track: a local file, or a streamed track (Audius / Internet
+/// Archive / Jamendo, fetched into memory for this session).
 pub fn load(path: &str) -> Result<Decoded> {
     if path.starts_with(crate::stems::SCHEME) {
         return crate::stems::load(path);
     }
     if let Some(id) = path.strip_prefix(crate::audius::SCHEME) {
-        let bytes = crate::audius::fetch_audio(id)?;
-        let mut hint = Hint::new();
-        hint.with_extension("mp3");
-        let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(SharedBytes(bytes))), Default::default());
-        return decode_stream(mss, hint);
+        return decode_bytes(fetch_stream(|| crate::audius::fetch_audio(id))?, "mp3");
+    }
+    if let Some(id) = path.strip_prefix(crate::ia::SCHEME) {
+        let name = id.rsplit('/').next().unwrap_or(id);
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .filter(|e| !e.is_empty() && e.len() <= 5)
+            .unwrap_or_else(|| "mp3".to_string());
+        return decode_bytes(fetch_stream(|| crate::ia::fetch_audio(id))?, &ext);
+    }
+    if let Some(id) = path.strip_prefix(crate::jam::SCHEME) {
+        // one resolution carries both bytes and extension (fetch_audio_ext caches the pair)
+        let mut last_err: Option<anyhow::Error> = None;
+        for _ in 0..2 {
+            match crate::jam::fetch_audio_ext(id) {
+                Ok((b, ext)) => return decode_bytes(b, &ext),
+                Err(e) => {
+                    last_err = Some(e);
+                    std::thread::sleep(std::time::Duration::from_millis(700));
+                }
+            }
+        }
+        return Err(last_err.unwrap_or_else(|| anyhow!("couldn't stream from Jamendo")));
+    }
+    if let Some(id) = path.strip_prefix(crate::youtube::SCHEME) {
+        return decode_bytes(fetch_stream(|| crate::youtube::fetch_audio(id))?, "mp3");
     }
     decode_file(Path::new(path))
 }

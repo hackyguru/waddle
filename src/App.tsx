@@ -446,6 +446,11 @@ function ConnectModal() {
     mcp_url: string;
     claude_path: string | null;
     command: string;
+    ai_provider: string;
+    opencode_command: string;
+    opencode_path: string | null;
+    openai_configured: boolean;
+    openai_compatible_configured: boolean;
   } | null>(null);
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -458,39 +463,57 @@ function ConnectModal() {
     setTimeout(() => setCopied(""), 1500);
   };
   const json = info ? JSON.stringify({ mcpServers: { waddle: { type: "http", url: info.mcp_url } } }, null, 2) : "";
+  const isApi = !!info && (info.ai_provider === "openai" || info.ai_provider === "openai_compatible");
+  const aiPath = info?.ai_provider === "opencode" ? info?.opencode_path : info?.claude_path;
+  const apiOk = info?.ai_provider === "openai" ? info?.openai_configured : info?.openai_compatible_configured;
+  const aiName = !info ? "AI" : info.ai_provider === "opencode" ? "OpenCode" : info.ai_provider === "openai" ? "OpenAI API" : info.ai_provider === "openai_compatible" ? "OpenAI-compatible endpoint" : "Claude Code";
   return (
     <div className="modal-bg" onClick={() => setShow(false)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-title">Connect your AI</div>
         <div className="step">
           <div className="step-h">
-            <b>1. Claude Code (built-in)</b>
-            <span className={`status ${info?.claude_path ? "ok" : "bad"}`}>{info?.claude_path ? "found" : "not found"}</span>
+            <b>1. {aiName}</b>
+            {info && (
+              <span className={`status ${isApi ? (apiOk ? "ok" : "bad") : aiPath ? "ok" : "bad"}`}>{isApi ? (apiOk ? "configured" : "not configured") : aiPath ? "found" : "not found"}</span>
+            )}
           </div>
           <div className="dim small">
-            {info?.claude_path
-              ? `Using ${info.claude_path}. The AI DJ panel runs it with your own login — no API key needed.`
-              : "Install Claude Code, sign in once in a terminal, then re-detect."}
+            {!info
+              ? "Checking your AI setup…"
+              : isApi
+              ? apiOk
+                ? "Waddle calls the API directly — no CLI or MCP setup needed for the AI DJ itself."
+                : "Add the endpoint details and model in Preferences → AI."
+              : aiPath
+                ? `Using ${aiPath}. The AI DJ panel runs it with your own login — no API key needed.`
+                : info.ai_provider === "opencode"
+                  ? "Install OpenCode (https://opencode.ai), then re-detect."
+                  : "Install Claude Code, sign in once in a terminal, then re-detect."}
           </div>
-          <button className="btn small" onClick={() => api.redetectClaude().then(() => api.connectionInfo().then(setInfo))}>
-            Re-detect
-          </button>
+          {info && !isApi && (
+            <button className="btn small" onClick={() => api.redetectClaude().then(() => api.connectionInfo().then(setInfo))}>
+              Re-detect
+            </button>
+          )}
         </div>
+        {info && !isApi && (
         <div className="step">
           <div className="step-h">
-            <b>2. Drive it from your own Claude Code session</b>
+            <b>{info.ai_provider === "opencode" ? "2. Drive it from your own OpenCode session" : "2. Drive it from your own Claude Code session"}</b>
           </div>
           <div className="code" onClick={() => info && copy(info.command, "cmd")}>
-            {info?.command}
+            {info?.ai_provider === "opencode" ? info?.opencode_command : info?.command}
             <span className={`copy ${copied === "cmd" ? "done" : ""}`}>
               <Icon name={copied === "cmd" ? "check" : "copy"} size={12} />
               {copied === "cmd" ? "Copied" : "Copy"}
             </span>
           </div>
         </div>
+        )}
         <div className="step">
           <div className="step-h">
-            <b>3. Any other MCP client</b>
+            <b>{isApi ? "2" : "3"}. Any other MCP client</b>
           </div>
           <pre className="code" onClick={() => copy(json, "json")}>
             {json}
@@ -674,13 +697,13 @@ export default function App() {
               <ScrollingWave deck={1} />
             </div>
           )}
-          <div className={`decks ${lowerH != null || !lib ? "fill" : ""}`}>
+          <div className={`decks ${lib ? "fill" : ""}`}>
             <Deck deck={0} />
             <Mixer />
             <Deck deck={1} />
           </div>
           {lib && <Splitter />}
-          {lib && <div className={`lower ${docked ? "docked" : ""}`} style={lowerH != null ? { flex: `0 0 ${lowerH}px`, minHeight: 0 } : undefined}>
+          {lib && <div className={`lower ${docked ? "docked" : ""}`} style={{ flex: `0 0 ${lowerH ?? Math.round(Math.min(420, Math.max(240, winH * 0.36)))}px`, minHeight: 0 }}>
             <Sidebar />
             <MainBrowser />
             {!docked && <AIPanel />}

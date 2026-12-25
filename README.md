@@ -1,24 +1,65 @@
 # Waddle
 
-Your AI DJ copilot. Describe the set you want ("liquid DnB, start mellow, build to rolling"), and your Claude picks the tracks, orders them by tempo, key and energy, and plans every transition. A native audio engine then performs the mix on the beat.
+Your AI DJ copilot. Describe the set you want ("liquid DnB, start mellow, build to rolling"), and your AI picks the tracks, orders them by tempo, key and energy, and plans every transition. A native audio engine then performs the mix on the beat.
 
 ## Download
 
-[Download Waddle for Mac](https://github.com/hackyguru/waddle/releases/latest/download/Waddle-apple-silicon.dmg) (Apple silicon, macOS 13.3 or newer), open it and drag Waddle to Applications. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+[Download Waddle for Mac](https://github.com/hackyguru/waddle/releases/latest/download/Waddle-apple-silicon.dmg) (Apple silicon, macOS 13.3 or newer), open it and drag Waddle to Applications. To use the AI DJ, install Claude Code or OpenCode, or configure an OpenAI / OpenAI-compatible endpoint (see **AI providers** below).
+
+### Windows version (this fork, v1.1)
+
+What v1.1 adds on Windows (all changes are `cfg`-guarded so the macOS paths stay as they were):
+
+- **Native Windows build** (Tauri 2 + WebView2): WASAPI audio through `cpal`, WinMM MIDI, SQLite library and settings in `%APPDATA%\app.djpenguin.desktop\` (the app log is `waddle.log` there).
+- **Four AI providers** (see below): Claude Code, OpenCode, OpenAI API, OpenAI-compatible endpoint.
+- **Free sources** (see below): Audius, Internet Archive, Jamendo, YouTube — searched together in one "All sources" tab.
+- **Lyrics** on Windows via faster-whisper (CPU int8) instead of MLX (Apple silicon only).
+- **Visualizer video export** (REC → video) with a pure-Rust renderer; FFmpeg encodes the frames and muxes the audio.
+- **Sampler from files**: sampler pads can load audio files (transitions, risers, impacts, air horns…) via Preferences / MCP `sampler` assign with `file`, and the AI can assign them while planning.
+- **Launcher + desktop shortcuts**: `scripts/start-waddle.ps1` (run by the `Waddle` shortcut through a hidden `.vbs` wrapper) adds yt-dlp, ffmpeg, opencode and cargo to PATH, reads `JAMENDO_CLIENT_ID` from the user environment, logs tool availability to `%APPDATA%\app.djpenguin.desktop\launcher.log`, refuses to start a second copy when port 7337 is already in use, and starts the installed `%LOCALAPPDATA%\Waddle\djpenguin.exe`. The `Waddle (Dev)` shortcut starts `pnpm tauri dev`. See `scripts/README.md`.
+
+Build the Windows installer from source:
+
+```powershell
+pnpm install
+pnpm tauri build --bundles nsis    # → src-tauri/target/release/bundle/nsis/Waddle_1.1.0_x64-setup.exe
+```
+
+Prerequisites for the full feature set on Windows: the WebView2 runtime (built into Windows 11), [ffmpeg](https://ffmpeg.org) (`winget install Gyan.FFmpeg`) for video export and streaming, [yt-dlp](https://github.com/yt-dlp/yt-dlp) (`pip install yt-dlp`) for YouTube, one AI (OpenCode, Claude Code, or an OpenAI / OpenAI-compatible key) for the AI DJ, and a free `JAMENDO_CLIENT_ID` for Jamendo (devportal.jamendo.com).
+
+Known Windows limits: Logos radio setup is refused because the Booth modules are only published for macOS/Linux upstream (`logosctl` itself has a Windows build); live streaming on Windows is audio-only (Icecast) — video streaming stays macOS-only.
+
+The app hosts the MCP server on `http://127.0.0.1:7337/mcp` and starts OpenCode, yt-dlp and ffmpeg on demand.
+
+## AI providers
+
+Pick the AI under **Preferences → AI → AI provider**:
+
+- **Claude Code** (CLI, uses your existing login; `claude_model` sets `--model`, e.g. `sonnet`)
+- **OpenCode** (CLI; the model dropdown is fetched live from `opencode models`, stored as `opencode_model` like `opencode-go/deepseek-v4.1-flash`)
+- **OpenAI API** (API key, model, `https://api.openai.com/v1`; blank key falls back to the `OPENAI_API_KEY` env var)
+- **OpenAI-compatible endpoint** (any base URL: OpenRouter, Ollama, LM Studio, Groq…; key optional for local servers, model suggestions from `GET {base_url}/models`)
+
+The two API providers run Waddle's own tool-calling loop: Waddle sends the DJ system prompt plus its full tool catalogue to `POST {base_url}/chat/completions`, executes the returned tool calls through the same dispatcher as the MCP server, feeds the results back, and repeats until the model stops. Settings live in `src-tauri/src/settings.rs` (`AiSettings`), and the legacy single `ai.model` field is migrated into the per-provider fields on load.
+
+## Free music sources
+
+The **Free sources** browser searches Audius, the Internet Archive, Jamendo (needs a free `JAMENDO_CLIENT_ID` env var) and YouTube (audio extracted with yt-dlp) — one search, all sources, results stream in as each answers. Tracks from all four stream into memory for the session (library rows keep the metadata and analysis), and the AI can search and queue them with the `search_*` / `add_from_*` MCP tools.
 
 ## Run from source
 
-Prerequisites: Rust (stable), Node 20+ and pnpm. To use the AI DJ, [Claude Code](https://claude.com/claude-code) must be installed and signed in.
+Prerequisites: Rust (stable), Node 20+ and pnpm. To use the AI DJ, install one of: [Claude Code](https://claude.com/claude-code) (signed in), [OpenCode](https://opencode.ai), or configure an OpenAI / OpenAI-compatible endpoint in Preferences.
 
 ```sh
 pnpm install
 pnpm tauri dev      # development
-pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle
+pnpm tauri build    # .app / .dmg in src-tauri/target/release/bundle (macOS)
+                     # on Windows: pnpm tauri build --bundles nsis → Waddle_1.1.0_x64-setup.exe
 ```
 
 1. Click **+ Add music folder**. Each track is analyzed locally for BPM, beat grid, downbeats, key (Camelot), energy and phrase sections.
-2. Type a brief in the **AI DJ** panel and press **Mix it**. The app runs your Claude Code headless, using your existing login; no API key is needed.
-3. While the set plays, steer it ("more energy", "switch to jungle"). When the queue runs low, the app calls Claude again to extend the set.
+2. Type a brief in the **AI DJ** panel and press **Mix it**. The app runs your configured AI (Claude Code or OpenCode headless with your existing login, or the OpenAI / OpenAI-compatible endpoint you configured).
+3. While the set plays, steer it ("more energy", "switch to jungle"). When the queue runs low, the app calls the AI again to extend the set.
 
 ## Website
 
@@ -34,9 +75,9 @@ During a set you can pick the next track yourself:
 
 - **Next / Now buttons** on any track. **Next** mixes it in at the playing track's outro. **Now** mixes it in at the next 8-bar phrase.
 - **Drag a track onto the idle deck**, or load it there with the 1/2 buttons (or the controller's LOAD button).
-- **Ask:** "play High On Life next" in the AI box. Your Claude finds it and plans the transition.
+- **Ask:** "play High On Life next" in the AI box. Your AI finds it and plans the transition.
 
-The track jumps to the front of the queue and a transition is armed immediately. If the tempos are within the sync range, the tracks are beat-matched and blended. A bigger jump, like liquid DnB at 174 into a 128 BPM track, uses an **echo out** or **brake** (vinyl stop), so the incoming track drops in on its downbeat at its own tempo. If Claude is available, it then refines that transition in the background before it fires.
+The track jumps to the front of the queue and a transition is armed immediately. If the tempos are within the sync range, the tracks are beat-matched and blended. A bigger jump, like liquid DnB at 174 into a 128 BPM track, uses an **echo out** or **brake** (vinyl stop), so the incoming track drops in on its downbeat at its own tempo. If the AI is available, it then refines that transition in the background before it fires.
 
 ## Deck queues, segments and repeat (layering)
 
@@ -58,7 +99,7 @@ Example: a techno bed on deck 1 with **⟲ repeat** on, and five vocal tracks (o
 
 ## The AI DJ box and the AI cursor
 
-Type anything into the AI DJ box. Your Claude Code receives it, along with what's on each deck, and does one of two things:
+Type anything into the AI DJ box. Your AI receives it, along with what's on each deck, and does one of two things:
 
 - **Exact instructions are carried out literally.** For example: "play A on deck 1 and transition B, C, D one by one on deck 2 with beats matched". It finds the tracks, puts A on deck 1 and B, C, D in deck 2's queue, presses play on deck 1, and brings deck 2 in beat-matched on the next 16-bar phrase. It adds nothing you didn't ask for.
 - **A vibe builds a set.** For example: "liquid DnB, mellow to rolling" or "more energy".
@@ -69,7 +110,7 @@ Type anything into the AI DJ box. Your Claude Code receives it, along with what'
 - it presses ▶ or ⟲;
 - during an AI transition, it rides whichever knob or fader is moving.
 
-The app waits for each gesture to finish before applying it, so a track lands on the deck exactly when the cursor drops it. This also works for any MCP client, such as your own Claude Code session. When the window isn't visible, actions apply instantly without the animation. You can turn the cursor off under Preferences → AI.
+Gestures are display-only: actions apply immediately and the cursor animates after the fact when the window is visible. This also works for any MCP client, such as your own Claude Code session. When the window isn't visible, actions apply instantly without the animation. You can turn the cursor off under Preferences → AI.
 
 ## Controllers and preferences
 
@@ -82,9 +123,9 @@ The app waits for each gesture to finish before applying it, so a track lands on
   - **Controller:** device, preset, jog sensitivity, MIDI monitor, MIDI Learn.
   - **Mixing:** sync range, tempo slider range, default transition, quantize.
   - **Library:** BPM detection range, re-analyze.
-  - **AI DJ:** auto-extend, Claude model.
+  - **AI DJ:** provider (Claude Code / OpenCode / OpenAI API / OpenAI-compatible), per-provider model, auto-extend, AI cursor.
 
-Settings are stored in `~/Library/Application Support/app.djpenguin.desktop/settings.json`. Cue and hot cue points are saved per track in the library.
+Settings are stored in `~/Library/Application Support/app.djpenguin.desktop/settings.json` on macOS and `%APPDATA%\app.djpenguin.desktop\settings.json` on Windows (the app log is `waddle.log` in the same folder). Cue and hot cue points are saved per track in the library.
 
 ## Connect any AI (MCP)
 
@@ -119,7 +160,7 @@ Tools: `library_overview`, `search_library`, `get_tracks`, `set_brief`, `queue_t
 | `src-tauri/src/mcp.rs` | MCP server and tools |
 | `src-tauri/src/midi.rs` | Controller detection, FLX4 preset, MIDI Learn, LEDs |
 | `src-tauri/src/settings.rs` | Preferences (persisted JSON) |
-| `src-tauri/src/agent.rs` | Headless Claude Code runner and DJ system prompt |
+| `src-tauri/src/agent.rs` | Headless AI drivers (Claude Code, OpenCode, OpenAI/OpenAI-compatible tool loop) and DJ system prompt |
 | `src/` | React UI: scrolling 3-band waveforms, decks, mixer, browser, AI panel |
 
 Controller testing without hardware: `cd src-tauri && cargo run --example fake_flx4 -- "90 0B 7F" "90 0B 00"` creates a virtual "DDJ-FLX4" MIDI device and sends the given messages (this example presses deck 1 PLAY).

@@ -2,6 +2,9 @@
 mod agent;
 mod artwork;
 pub mod audius;
+pub mod ia;
+pub mod jam;
+pub mod youtube;
 pub mod stems;
 pub mod lyrics;
 pub mod analysis;
@@ -299,17 +302,34 @@ async fn import_m3u(core: CoreState<'_>, path: String) -> Result<(i64, usize, us
     .map_err(err)?
 }
 
-/// Show a song's file in Finder (local files only).
+/// Reveal `p` in the OS file manager, selecting it: Finder (-R) on macOS,
+/// Explorer `/select,` on Windows, the parent folder via xdg-open elsewhere.
+fn reveal_in_file_manager(p: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut child = std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer").arg("/select,").arg(p).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    {
+        std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(p)).spawn().map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+/// Show a song's file in the file manager (local files only).
 #[tauri::command]
 fn reveal_track(core: CoreState, id: i64) -> Result<(), String> {
     let t = core.lib.track(id).ok_or("Unknown song")?;
     let p = std::path::Path::new(&t.path);
     if !p.is_absolute() || !p.exists() {
-        return Err("That song isn't a file on this Mac".into());
+        return Err("That song isn't a local file".into());
     }
-    let mut child = std::process::Command::new("open").arg("-R").arg(p).spawn().map_err(|e| e.to_string())?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
+    reveal_in_file_manager(p)
 }
 
 /// A new set: forget what's been played (the AI may pick those songs again).
@@ -348,7 +368,7 @@ fn start_set(core: CoreState) -> Result<String, String> {
         core.set_repeat(d, false);
     }
     if empty && !playing {
-        let has_claude = core.claude.lock().is_some();
+        let has_claude = agent::available(&core);
         if has_claude && brief.is_some() {
             agent::spawn_set(core.clone(), brief.unwrap());
             return Ok("Asking the AI DJ to build a set".into());
@@ -644,7 +664,7 @@ fn cancel_video(core: CoreState) {
 
 #[tauri::command]
 fn reveal_file(path: String) -> Result<(), String> {
-    std::process::Command::new("open").arg("-R").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    reveal_in_file_manager(std::path::Path::new(&path))
 }
 
 #[tauri::command]
@@ -694,13 +714,47 @@ async fn audius_add(core: CoreState<'_>, track: audius::AudiusTrack) -> Result<i
 }
 
 #[tauri::command]
-fn ai_cursor_alive(core: CoreState) {
-    *core.cursor_alive.lock() = Some(std::time::Instant::now());
+async fn ia_search(core: CoreState<'_>, query: String, min_seconds: Option<f64>) -> Result<Vec<ia::IaTrack>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.ia_search(&query, 40, min_seconds.unwrap_or(30.0))).await.map_err(err)?.map_err(err)
+}
+
+/// Add an Internet Archive file to the library; resolves once it's analyzed (with its library id).
+#[tauri::command]
+async fn ia_add(core: CoreState<'_>, track: ia::IaTrack) -> Result<i64, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.ia_add(track)).await.map_err(err)?.map_err(err)
 }
 
 #[tauri::command]
-fn ai_gesture_done(core: CoreState, id: u64) {
-    core.ai_gesture_done(id);
+async fn jam_search(core: CoreState<'_>, query: String, min_seconds: Option<f64>) -> Result<Vec<jam::JamTrack>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.jam_search(&query, 40, min_seconds.unwrap_or(30.0))).await.map_err(err)?.map_err(err)
+}
+
+/// Add a Jamendo track to the library; resolves once it's analyzed (with its library id).
+#[tauri::command]
+async fn jam_add(core: CoreState<'_>, track: jam::JamTrack) -> Result<i64, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.jam_add(track)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+async fn yt_search(core: CoreState<'_>, query: String, min_seconds: Option<f64>) -> Result<Vec<youtube::YtTrack>, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.yt_search(&query, 40, min_seconds.unwrap_or(30.0))).await.map_err(err)?.map_err(err)
+}
+
+/// Add a YouTube video's audio to the library; resolves once it's analyzed (with its library id).
+#[tauri::command]
+async fn yt_add(core: CoreState<'_>, track: youtube::YtTrack) -> Result<i64, String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.yt_add(track)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn ai_cursor_alive(core: CoreState) {
+    *core.cursor_alive.lock() = Some(std::time::Instant::now());
 }
 
 #[tauri::command]
@@ -769,9 +823,9 @@ fn ai_brief_blocking(core: Arc<Core>, brief: String) -> Result<(), String> {
         }
         None => {}
     }
-    if core.claude.lock().is_none() {
+    if !agent::available(&core) {
         core.dj.lock().brief = Some(brief.clone());
-        core.log("system", "Claude Code wasn't found on this Mac — using the built-in autopilot (tempo/key/keyword matching). Connect an AI from the plug icon for real DJ planning.");
+        core.log("system", "No AI CLI found (Claude Code or OpenCode) — using the built-in autopilot (tempo/key/keyword matching). Connect an AI from the plug icon for real DJ planning.");
         let playing = core.engine.status().decks.iter().any(|d| d.playing);
         if !playing {
             let all = core.lib.all();
@@ -801,19 +855,50 @@ fn set_track_bpm(core: CoreState, track_id: i64, bpm: f64) -> Result<(), String>
 #[tauri::command]
 fn connection_info(core: CoreState) -> Value {
     let url = core::mcp_url();
+    let ai = core.settings.lock().ai.clone();
     json!({
         "mcp_url": url,
         "claude_path": core.claude.lock().as_ref().map(|c| c.path.to_string_lossy().to_string()),
         "command": format!("claude mcp add --transport http waddle {url}"),
+        "ai_provider": ai.provider.clone(),
+        "opencode_command": format!("opencode mcp add waddle --url {url}"),
+        "opencode_path": agent::opencode_path(),
+        "openai_configured": !ai.openai.model.trim().is_empty() && !ai.openai.key(true).is_empty(),
+        "openai_compatible_configured": !ai.openai_compatible.model.trim().is_empty(),
     })
 }
 
 #[tauri::command]
 fn redetect_claude(core: CoreState) -> bool {
     let found = agent::detect_claude();
-    let ok = found.is_some();
     *core.claude.lock() = found;
-    ok
+    agent::invalidate_opencode_cache();
+    agent::available(&core)
+}
+
+#[tauri::command]
+fn opencode_models() -> Result<Vec<String>, String> {
+    agent::opencode_models()
+}
+
+/// Model ids offered by an OpenAI-compatible endpoint (`GET {base_url}/models`), for the model picker.
+#[tauri::command]
+async fn ai_fetch_models(base_url: String, api_key: String) -> Result<Vec<String>, String> {
+    let base = base_url.trim().trim_end_matches('/').to_string();
+    if base.is_empty() {
+        return Err("base URL required".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(10)).timeout_read(std::time::Duration::from_secs(30)).build();
+        let mut req = agent.get(&format!("{base}/models"));
+        if !api_key.trim().is_empty() {
+            req = req.set("Authorization", &format!("Bearer {}", api_key.trim()));
+        }
+        let v: serde_json::Value = req.call().map_err(|e| format!("couldn't fetch models: {e}"))?.into_json().map_err(|e| e.to_string())?;
+        Ok(v["data"].as_array().cloned().unwrap_or_default().iter().filter_map(|m| m["id"].as_str()).map(|s| s.to_string()).collect())
+    })
+    .await
+    .map_err(err)?
 }
 
 // ------------------------------------------------------------ preferences
@@ -834,6 +919,22 @@ async fn save_settings(core: CoreState<'_>, settings: settings::Settings) -> Res
     let core = core.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let old = core.settings.lock().clone();
+        let mut settings = settings;
+        match settings.ai.provider.trim().to_ascii_lowercase().as_str() {
+            "opencode" => settings.ai.provider = "opencode".into(),
+            "openai" => settings.ai.provider = "openai".into(),
+            "openai_compatible" => settings.ai.provider = "openai_compatible".into(),
+            "claude" | "" => settings.ai.provider = "claude".into(),
+            other => {
+                core.log("system", format!("Unknown AI provider \"{other}\" — keeping \"{}\"", old.ai.provider));
+                settings.ai.provider = old.ai.provider.clone();
+            }
+        }
+        if settings.ai.provider != old.ai.provider {
+            agent::invalidate_opencode_cache();
+            core.dj.lock().agent_failures = 0;
+        }
+        settings.ai.model = None; // legacy field: migrated fields are the source of truth
         *core.settings.lock() = settings.clone();
         core.save_settings().map_err(err)?;
         core.engine.send(Cmd::SetLimiter(settings.mixing.limiter));
@@ -1095,6 +1196,9 @@ pub fn run() {
                     c.log("system", format!("Found Claude Code at {}", f.path.display()));
                 }
                 *c.claude.lock() = found;
+                if let Some(f) = agent::opencode_path() {
+                    c.log("system", format!("Found OpenCode at {f}"));
+                }
             });
 
             let c = core.clone();
@@ -1156,10 +1260,15 @@ pub fn run() {
             set_loop_region,
             find_lyric,
             lyric_loop,
-            ai_gesture_done,
             ai_cursor_alive,
             audius_search,
             audius_add,
+            ia_search,
+            ia_add,
+            jam_search,
+            jam_add,
+            yt_search,
+            yt_add,
             get_artwork,
             deck_queue_add,
             deck_queue_remove,
@@ -1201,6 +1310,8 @@ pub fn run() {
             set_track_bpm,
             connection_info,
             redetect_claude,
+            opencode_models,
+            ai_fetch_models,
             get_settings,
             list_audio_devices,
             save_settings,

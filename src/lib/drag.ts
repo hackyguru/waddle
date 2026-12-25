@@ -223,7 +223,7 @@ async function drop(target: string, p: DragPayload) {
   const now = kind === "deck";
   if (p.kind === "track") return sendToDeck(deck, p.id, at, now);
   if (p.kind === "audius") {
-    toast(`Streaming ${p.track.title} from Audius…`, undefined, 8000);
+    toast(`Streaming ${p.track.title} from ${p.track.id.startsWith("ia:") ? "the Internet Archive" : p.track.id.startsWith("jam:") ? "Jamendo" : "Audius"}…`, undefined, 8000);
     try {
       return sendToDeck(deck, await ensureAudius(p.track), at, now);
     } catch (e) {
