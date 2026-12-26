@@ -23,10 +23,17 @@ export function AudiusBrowser() {
   const shownFor = useStore((s) => s.audiusFor);
   const adding = useStore((s) => s.audiusAdding);
   const tracks = useStore((s) => s.tracks);
+  const src = useStore((s) => s.audiusSrc);
+  const samples = useStore((s) => s.audiusSamples);
+  const minSecs = samples ? 1 : 30;
+  const doSearch = (qq: string, imm = false) => searchAudius(qq, imm, src, minSecs);
   const hlWords = useMemo(() => (/^trending\b/i.test(shownFor) ? [] : shownFor.toLowerCase().split(/\s+/).filter(Boolean)), [shownFor]);
   const inLib = useMemo(() => {
     const m = new Map<string, { id: number; status: string }>();
-    for (const t of tracks) if (t.path.startsWith("audius://")) m.set(t.path.slice(9), { id: t.id, status: t.status });
+    for (const t of tracks) {
+      if (t.path.startsWith("audius://")) m.set(t.path.slice(9), { id: t.id, status: t.status });
+      else if (t.path.startsWith("yt://")) m.set(`yt:${t.path.slice(5)}`, { id: t.id, status: t.status });
+    }
     return m;
   }, [tracks]);
 
@@ -54,24 +61,44 @@ export function AudiusBrowser() {
           data-ai="audius-search"
           className="search"
           autoFocus
-          placeholder="Search Audius"
+          placeholder={src === "yt" ? "Search YouTube" : "Search Audius"}
           value={q}
-          onChange={(e) => searchAudius(e.target.value)}
+          onChange={(e) => doSearch(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") searchAudius(q, true);
+            if (e.key === "Enter") doSearch(q, true);
             if (e.key === "Escape") {
               e.stopPropagation();
-              if (q) searchAudius("", true);
+              if (q) doSearch("", true);
               else e.currentTarget.blur();
             }
           }}
         />
         {q && (
-          <button className="search-x" title="Clear (esc)" onClick={() => searchAudius("", true)}>
+          <button className="search-x" title="Clear (esc)" onClick={() => doSearch("", true)}>
             <Icon name="x" size={12} />
           </button>
         )}
-        <div className="browser-count">{loading ? "searching…" : shownFor ? `${results.length} on Audius` : ""}</div>
+        <div className="browser-count">{loading ? "searching…" : shownFor ? `${results.length} on ${src === "yt" ? "YouTube" : "Audius"}` : ""}</div>
+        {(["audius", "yt"] as const).map((s) => (
+          <button key={s} className="genre-chip" aria-pressed={src === s} data-ai={`src-${s}`} style={src === s ? { background: "var(--accent)", color: "#fff" } : undefined} onClick={() => { useStore.setState({ audiusSrc: s }); searchAudius("", true, s); }}>
+            {s === "audius" ? "Audius" : "YouTube"}
+          </button>
+        ))}
+        {src === "yt" && (
+          <button
+            className="genre-chip"
+            aria-pressed={samples}
+            style={samples ? { background: "var(--accent)", color: "#fff" } : undefined}
+            title="Include short clips and sounds (under 30s)"
+            onClick={() => {
+              const v = !samples;
+              useStore.setState({ audiusSamples: v });
+              if (q) searchAudius(q, true, src, v ? 1 : 30);
+            }}
+          >
+            Samples
+          </button>
+        )}
       </div>
       <div className="table">
         <div className="tr thead">
@@ -85,11 +112,12 @@ export function AudiusBrowser() {
         </div>
         <div className="tbody">
           {!loading && shownFor && results.length === 0 && <div className="empty">No results</div>}
-          {!shownFor && !loading && (
+          {!shownFor && !loading && src === "yt" && <div className="empty">Search YouTube — audio is extracted locally with yt-dlp.</div>}
+          {!shownFor && !loading && src === "audius" && (
             <div className="empty">
               <div className="genre-chips">
                 {TRENDING.map(([label, q]) => (
-                  <button key={q} className="genre-chip trend" onClick={() => searchAudius(q, true)}>
+                  <button key={q} className="genre-chip trend" onClick={() => doSearch(q, true)}>
                     <Icon name="zap" size={11} />
                     {label}
                   </button>
@@ -97,7 +125,7 @@ export function AudiusBrowser() {
               </div>
               <div className="genre-chips">
                 {GENRES.map((g) => (
-                  <button key={g} className="genre-chip" onClick={() => searchAudius(g, true)}>
+                  <button key={g} className="genre-chip" onClick={() => doSearch(g, true)}>
                     {g}
                   </button>
                 ))}

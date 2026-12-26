@@ -476,6 +476,8 @@ export const api = {
   deckQueueClear: (deck: number) => invoke<void>("deck_queue_clear", { deck }),
   audiusSearch: (query: string) => invoke<AudiusTrack[]>("audius_search", { query }),
   audiusAdd: (track: AudiusTrack) => invoke<number>("audius_add", { track }),
+  ytSearch: (query: string, minSeconds = 30) => invoke<AudiusTrack[]>("yt_search", { query, minSeconds }),
+  ytAdd: (track: AudiusTrack) => invoke<number>("yt_add", { track }),
   aiGestureDone: (id: number) => invoke<void>("ai_gesture_done", { id }),
   aiCursorAlive: () => invoke<void>("ai_cursor_alive"),
   makeStems: (
@@ -579,6 +581,10 @@ type Store = {
   audiusLoading: boolean;
   /** Audius ids being streamed + analyzed right now. */
   audiusAdding: Record<string, boolean>;
+  /** Free-source tab: Audius or YouTube. */
+  audiusSrc: "audius" | "yt";
+  /** Include short YouTube clips (under 30 s). */
+  audiusSamples: boolean;
   /** Stem menu open for a track, at a screen position. */
   /** Track open in the segment picker. */
   segTrack: number | null;
@@ -613,6 +619,8 @@ export const useStore = create<Store>((set) => ({
   audiusResults: [],
   audiusLoading: false,
   audiusAdding: {},
+  audiusSrc: "audius",
+  audiusSamples: false,
   setShowPrefs: (showPrefs) => set({ showPrefs }),
   setView: (view) => set({ view }),
   setSearch: (search) => set({ search }),

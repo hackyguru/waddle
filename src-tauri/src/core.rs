@@ -777,6 +777,49 @@ impl Core {
         Ok(id)
     }
 
+    /// Wait until a just-added streamed track is analyzed.
+    fn add_and_wait_ready(self: &Arc<Self>, id: i64, title: &str, src: &str, wait_secs: u64) -> Result<i64> {
+        let ready = |me: &Self| me.lib.track(id).map(|x| x.status);
+        if ready(self).as_deref() != Some("ok") {
+            if ready(self).as_deref() == Some("error") {
+                let _ = self.lib.retry(id);
+            }
+            self.refresh_counts();
+            let _ = self.app.emit("library://changed", ());
+            self.start_analysis();
+            self.log("system", format!("Streaming {title} from {src}…"));
+            let t0 = Instant::now();
+            loop {
+                match ready(self).as_deref() {
+                    Some("ok") => break,
+                    Some("error") => return Err(anyhow!("couldn't stream or analyze {title} from {src}")),
+                    _ if t0.elapsed() > Duration::from_secs(wait_secs) => return Err(anyhow!("{src} is taking too long — try again")),
+                    _ => std::thread::sleep(Duration::from_millis(150)),
+                }
+            }
+            let _ = self.app.emit("library://changed", ());
+        }
+        Ok(id)
+    }
+
+    pub fn yt_search(&self, query: &str, limit: usize, min_seconds: f64) -> Result<Vec<crate::youtube::YtTrack>> {
+        let mut res = crate::youtube::search_min(query, limit, min_seconds)?;
+        for t in &mut res {
+            t.track_id = self.lib.stream_track_id(&format!("{}{}", crate::youtube::SCHEME, crate::youtube::raw_id(&t.id)));
+        }
+        Ok(res)
+    }
+
+    /// Add a YouTube video's audio to the library and wait until it's streamed and analyzed.
+    pub fn yt_add(self: &Arc<Self>, t: crate::youtube::YtTrack) -> Result<i64> {
+        if !(0.0..=crate::youtube::MAX_SECONDS).contains(&t.duration) {
+            bail!("bad duration for {}", t.title);
+        }
+        let comment = format!("YouTube · {}", t.url);
+        let id = self.lib.add_stream(&format!("{}{}", crate::youtube::SCHEME, crate::youtube::raw_id(&t.id)), &t.title, &t.artist, "YouTube", &t.genre, &comment, t.duration)?;
+        self.add_and_wait_ready(id, &t.title, "YouTube", 330)
+    }
+
     // ------------------------------------------------------------ deck queues
 
     /// Add a whole track (no bars) or a bar range to a deck's own queue.

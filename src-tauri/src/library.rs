@@ -298,6 +298,24 @@ impl Library {
         Ok(c.query_row("SELECT id FROM tracks WHERE path=?1", [&path], |r| r.get(0))?)
     }
 
+    /// Add a streamed track from a free source (metadata only; audio is fetched when
+    /// needed). Returns its id.
+    pub fn add_stream(&self, path: &str, title: &str, artist: &str, album: &str, genre: &str, comment: &str, duration: f64) -> Result<i64> {
+        let c = self.conn.lock();
+        c.execute(
+            "INSERT INTO tracks(path, mtime, title, artist, album, genre, comment, duration, status, added)
+             VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', CAST(strftime('%s','now') AS INTEGER))
+             ON CONFLICT(path) DO NOTHING",
+            params![path, title, artist, album, genre, comment, duration],
+        )?;
+        Ok(c.query_row("SELECT id FROM tracks WHERE path=?1", [path], |r| r.get(0))?)
+    }
+
+    /// Library id for a full streamed-track path (yt://…), if added.
+    pub fn stream_track_id(&self, path: &str) -> Option<i64> {
+        self.conn.lock().query_row("SELECT id FROM tracks WHERE path=?1", [path], |r| r.get(0)).optional().ok().flatten()
+    }
+
     /// Add a stem track (rendered from its recipe when needed). Returns its id; an existing
     /// one that failed before is queued again.
     pub fn add_stem(&self, path: &str, title: &str, artist: &str, genre: &str, comment: &str, duration: f64) -> Result<i64> {

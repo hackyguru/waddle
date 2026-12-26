@@ -150,6 +150,16 @@ Notes:
 - Audius is mostly independent artists. Major-label releases usually aren't on it: buy those (Beatport, Bandcamp, iTunes) and drop the files in.
 - Tracks over 15 minutes (DJ mixes) and gated (premium or follower-only) tracks are hidden.
 
+## YouTube (search and stream with yt-dlp)
+
+The **Audius** browser has a **YouTube** tab: search YouTube by keyword; the audio is extracted to an mp3 locally with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (and ffmpeg, for the transcode) — no API key needed. Install them (`brew install yt-dlp ffmpeg`, or `pip install yt-dlp`) so `yt-dlp` and `ffmpeg` are on PATH.
+
+Results can be dragged onto a deck, sent with **1** / **2**, cut with **✂**, or saved with **+ Add**, just like Audius tracks. Tracks over 15 minutes are hidden; **Samples** includes short clips (under 30 s). The AI DJ can search and add too (MCP tools `search_youtube`, `add_from_youtube`).
+
+Notes:
+- yt-dlp is a runtime dependency for YouTube only; everything else works without it.
+- Audio is kept in memory for the session, like Audius; library rows keep the metadata and analysis.
+
 ## Removing the vocals (or the music) — VOCALS / MUSIC on each deck
 
 Each deck has two toggles that work on the song that's playing, in place and in time:
