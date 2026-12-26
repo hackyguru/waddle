@@ -126,7 +126,16 @@ export type Settings = {
   };
   controller: { enabled: boolean; port: string | null; preset: string; learned: MidiBinding[]; jog_sensitivity: number; auto_audio: boolean };
   library: { bpm_min: number; bpm_max: number };
-  ai: { auto_extend: boolean; model: string | null; cursor: boolean };
+  ai: {
+    auto_extend: boolean;
+    model: string | null;
+    cursor: boolean;
+    provider: string;
+    claude_model: string | null;
+    opencode_model: string | null;
+    openai: { api_key: string; model: string; base_url: string };
+    openai_compatible: { api_key: string; model: string; base_url: string };
+  };
 };
 
 export type DeviceInfo = {
@@ -231,6 +240,7 @@ export type RadioStatus = {
 };
 
 export type Platform = "twitch" | "youtube" | "kick" | "mixcloud" | "icecast" | "custom";
+export type StreamSource = "audius" | "ia" | "jam";
 export type StreamStatus = {
   available: boolean;
   phase: "none" | "setup" | "ready" | "connecting" | "live" | "reconnecting" | "stopping";
@@ -340,7 +350,10 @@ export type AudiusTrack = {
   track_id: number | null;
 };
 
-export const isAudius = (t: { path: string } | undefined | null) => !!t && t.path.startsWith("audius://");
+
+/** Display name for streamed-source library rows (audius://, ia://, jam:// paths), else null. */
+export const streamSrc = (t: { path: string } | undefined | null): string | null =>
+  !t ? null : t.path.startsWith("audius://") ? "Audius" : t.path.startsWith("ia://") ? "Archive.org" : t.path.startsWith("jam://") ? "Jamendo" : null;
 /** "vocals" / "instrumental" for stem tracks, else null. */
 export const stemPart = (t: { path: string } | undefined | null) =>
   t?.path.startsWith("stem://") ? (t.path.split("/")[3]?.split("?")[0] as "vocals" | "instrumental") : null;
@@ -422,8 +435,11 @@ export const api = {
   setTrackInfo: (trackId: number, title: string, artist: string, genre: string) => invoke<void>("set_track_info", { trackId, title, artist, genre }),
   setRatings: (trackIds: number[], stars: number) => invoke<void>("set_ratings", { trackIds, stars }),
   setTrackBpm: (trackId: number, bpm: number) => invoke<void>("set_track_bpm", { trackId, bpm }),
-  connectionInfo: () => invoke<{ mcp_url: string; claude_path: string | null; command: string }>("connection_info"),
+  connectionInfo: () =>
+    invoke<{ mcp_url: string; claude_path: string | null; command: string; ai_provider: string; opencode_command: string; opencode_path: string | null; openai_configured: boolean; openai_compatible_configured: boolean }>("connection_info"),
   redetectClaude: () => invoke<boolean>("redetect_claude"),
+  opencodeModels: () => invoke<string[]>("opencode_models"),
+  aiFetchModels: (baseUrl: string, apiKey: string) => invoke<string[]>("ai_fetch_models", { baseUrl, apiKey }),
   undoAudioSwitch: () => invoke<void>("undo_audio_switch"),
   getSettings: () => invoke<Settings>("get_settings"),
   saveSettings: (settings: Settings) => invoke<AudioInfo | null>("save_settings", { settings }),
@@ -476,7 +492,10 @@ export const api = {
   deckQueueClear: (deck: number) => invoke<void>("deck_queue_clear", { deck }),
   audiusSearch: (query: string) => invoke<AudiusTrack[]>("audius_search", { query }),
   audiusAdd: (track: AudiusTrack) => invoke<number>("audius_add", { track }),
-  aiGestureDone: (id: number) => invoke<void>("ai_gesture_done", { id }),
+  iaSearch: (query: string, minSeconds = 30) => invoke<AudiusTrack[]>("ia_search", { query, minSeconds }),
+  iaAdd: (track: AudiusTrack) => invoke<number>("ia_add", { track }),
+  jamSearch: (query: string, minSeconds = 30) => invoke<AudiusTrack[]>("jam_search", { query, minSeconds }),
+  jamAdd: (track: AudiusTrack) => invoke<number>("jam_add", { track }),
   aiCursorAlive: () => invoke<void>("ai_cursor_alive"),
   makeStems: (
     trackIds: number[],
@@ -571,6 +590,8 @@ type Store = {
   toast: string | null;
   showConnect: boolean;
   showPrefs: boolean;
+  /** Preferences tab to open on next show (consumed by Preferences), or null. */
+  prefsTab: string | null;
   toastAction: { label: string; run: () => void } | null;
   audiusQuery: string;
   /** Query the shown results belong to. */
@@ -579,6 +600,9 @@ type Store = {
   audiusLoading: boolean;
   /** Audius ids being streamed + analyzed right now. */
   audiusAdding: Record<string, boolean>;
+  /** Active free-source tab (shared with the AI cursor's search gestures). */
+  audiusSrc: StreamSource | "all";
+  audiusSamples: boolean;
   /** Stem menu open for a track, at a screen position. */
   /** Track open in the segment picker. */
   segTrack: number | null;
@@ -587,6 +611,7 @@ type Store = {
   /** A song to find and select in the library (e.g. clicked on a deck). */
   reveal: number | null;
   setShowPrefs: (b: boolean) => void;
+  setPrefsTab: (t: string | null) => void;
   setView: (v: View) => void;
   setSearch: (s: string) => void;
   setToast: (t: string | null) => void;
@@ -604,6 +629,7 @@ export const useStore = create<Store>((set) => ({
   toast: null,
   showConnect: false,
   showPrefs: false,
+  prefsTab: null,
   toastAction: null,
   segTrack: null,
   segEdit: null,
@@ -613,7 +639,10 @@ export const useStore = create<Store>((set) => ({
   audiusResults: [],
   audiusLoading: false,
   audiusAdding: {},
+  audiusSrc: "all",
+  audiusSamples: false,
   setShowPrefs: (showPrefs) => set({ showPrefs }),
+  setPrefsTab: (prefsTab) => set({ prefsTab }),
   setView: (view) => set({ view }),
   setSearch: (search) => set({ search }),
   setToast: (toast) => set({ toast }),

@@ -5013,20 +5013,31 @@ input[type="range"] {
   border-radius: 18px;
   border-color: transparent;
   background: var(--raised);
-  padding: 4px 4px 4px 14px;
+  padding: 6px 6px 6px 16px;
 }
 .composer .input-wrap textarea {
-  min-height: 20px;
-  max-height: 96px;
-  padding: 4px 0;
+  min-height: 56px;
+  max-height: 140px;
+  padding: 10px 2px;
   resize: none;
+  font-size: 15px;
 }
 .composer .input-wrap textarea::placeholder {
-  color: var(--dim);
+  color: var(--dim2);
+}
+/* the chat box is always pinned and visible, whatever the feed/presets above it do */
+.ai-panel > .composer {
+  flex: none;
+  position: relative;
+  z-index: 2;
+}
+.ai-panel > .feed {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .send {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   font-size: 14px;
   align-self: flex-end;
@@ -6853,6 +6864,15 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .modal .wl-chat p { margin: 0; align-self: flex-start; max-width: 86%; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: var(--raised); color: var(--text); font-size: 12.5px; line-height: 1.45; }
 .modal .wl-chat p.me { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--accent); color: #fff; }
 .wl-chat img { width: 22px; height: 22px; flex: none; }
+.wl-ai { display: flex; flex-direction: column; gap: 6px; width: 340px; }
+.wl-ai-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
+.wl-ai-opt:hover { border-color: var(--accent); }
+.wl-ai-opt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--raised)); }
+.wl-ai-opt:disabled { opacity: 0.6; cursor: default; }
+.wl-ai-name { font-size: 12.5px; font-weight: 600; }
+.wl-ai-status { font-size: 11px; color: var(--dim2); white-space: nowrap; }
+.wl-ai-status.ok { color: #34d399; }
+.wl-ai-note { font-size: 12px; color: var(--dim2); }
 .wl-mix { position: relative; width: 380px; display: flex; flex-direction: column; gap: 10px; padding-top: 16px; }
 .wl-mix > svg { width: 100%; height: 54px; }
 .wl-flag { position: absolute; z-index: 0; left: 46%; top: -8px; bottom: 0; padding: 0 8px 0 6px; border-left: 2px solid var(--amber); white-space: nowrap; font-size: 11px; font-weight: 650; line-height: 20px; color: #111; }
@@ -6862,3 +6882,90 @@ button.match:not(:disabled):hover { filter: brightness(1.25); }
 .wl-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 11px; color: var(--dim2); width: 62px; white-space: nowrap; }
 .wl-tile i { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .wl-track, .wl-dots button::after { transition: none; } }
+
+/* the chat box is never cut off: the panel is a fixed-height flex column and the
+   composer sticks to its bottom whatever the feed/head cards above it do */
+.ai-panel {
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+.ai-panel > .feed {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ai-panel > .composer {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  background: var(--panel);
+  z-index: 2;
+}
+/* definite heights down the column, so the lower row (and its chat box) can never
+   be pushed below the window fold by taller content above it */
+.workspace,
+.main {
+  min-height: 0;
+}
+.main > .decks.fill {
+  min-height: 0;
+}
+.decks.fill > .deck {
+  min-height: 0;
+}
+.lower {
+  overflow: hidden;
+}
+.lower > * {
+  min-height: 0;
+}
+/* one clubbed add-music control at the sidebar top (under Collection); playlists scroll */
+.side-add-top {
+  padding: 2px 10px 8px;
+}
+.add-split {
+  display: flex;
+  width: 100%;
+}
+.side-add-top .btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+}
+.add-split .add-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.add-split .add-caret {
+  flex: 0 0 30px;
+  border-left: 1px solid var(--line);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 7px 10px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+.menu-item:hover {
+  background: var(--raised);
+}
+.side-pls {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}

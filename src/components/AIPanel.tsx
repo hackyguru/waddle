@@ -289,7 +289,7 @@ export function AIPanel() {
           <div className="ai-name">AI DJ</div>
           <div className="ai-status">
             <span className={`dot ${ui?.following ? "following" : status}`} />
-            {ui?.following ? "Following your mix" : status === "planning" ? "Planning the set…" : status === "connected" ? "Claude Code ready" : "No AI connected"}
+            {ui?.following ? "Following your mix" : status === "planning" ? "Planning the set…" : status === "connected" ? "AI ready" : "No AI connected"}
           </div>
         </div>
         <div className="ai-actions">
@@ -411,7 +411,7 @@ export function AIPanel() {
       </div>
 
       <div className="composer">
-        {playing && !ui?.following && (
+        {(
           <div className="quick">
             {QUICK.filter((q) => q.instant || !ui?.agent_running).map((q) => (
               <button
@@ -466,7 +466,8 @@ export function AIPanel() {
         )}
         <div className="input-wrap">
           <textarea
-            placeholder={playing ? "“Play High On Life next”, “more energy”…" : "“Liquid DnB, mellow to rolling”…"}
+            autoFocus
+            placeholder={playing ? "Chat with your AI DJ — “Play High On Life next”, “more energy”…" : "Chat with your AI DJ — “Liquid DnB, mellow to rolling”…"}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -501,7 +502,7 @@ export function AIPanel() {
                 submit(text);
               }
             }}
-            rows={1}
+            rows={2}
             onInput={(e) => {
               const t = e.currentTarget;
               t.style.height = "auto";

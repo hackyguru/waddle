@@ -253,6 +253,8 @@ pub struct DjState {
     pub log: Vec<LogEntry>,
     pub agent_running: bool,
     pub agent_pid: Option<u32>,
+    /// Stop was pressed before the agent process spawned: the run thread aborts instead.
+    pub agent_cancel: bool,
     pub last_refill: Option<Instant>,
     pub next_trans_id: u64,
     pub start_requested: bool,
@@ -311,8 +313,8 @@ pub struct Core {
     pub auto_audio_device: Mutex<Option<String>>,
     /// User pressed Undo for this controller; don't switch again until it's replugged.
     pub auto_audio_declined: Mutex<Option<String>>,
-    /// AI cursor gestures waiting for the UI to act them out: (last id, waiters).
-    pub gestures: Mutex<(u64, HashMap<u64, crossbeam_channel::Sender<()>>)>,
+    /// AI cursor gesture id counter (animations are fire-and-forget display only).
+    pub gestures: Mutex<u64>,
     /// Last heartbeat from the AI cursor's animation loop (only runs while the window renders).
     pub cursor_alive: Mutex<Option<Instant>>,
     /// Mix recording in progress.
@@ -403,7 +405,15 @@ impl Core {
                 dj.log.drain(..100);
             }
         }
-        let _ = self.app.emit("dj://log", e);
+        let _ = self.app.emit("dj://log", e.clone());
+        // durable copy: the in-memory log is lost on restart, and "why did that fail?"
+        // needs the file (data_dir/waddle.log)
+        {
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(self.data_dir.join("waddle.log")) {
+                let _ = writeln!(f, "{} [{kind}] {}", stamp_now(), e.text.replace('\n', " "));
+            }
+        }
     }
 
     pub fn track_name(&self, id: i64) -> String {
@@ -416,6 +426,7 @@ impl Core {
 
     pub fn ui_state(&self) -> UiState {
         let engine = self.engine.status();
+        let agent_available = agent::available(self); // before the dj lock: a probe may spawn a process
         let dj = self.dj.lock();
         let following = dj.copilot.follow.as_ref().and_then(|f| f.track);
         let (total, pending) = *self.lib_counts.lock();
@@ -429,7 +440,7 @@ impl Core {
             history_at: dj.history_at.clone(),
             armed: dj.armed.clone(),
             agent_running: dj.agent_running,
-            agent_available: self.claude.lock().is_some(),
+            agent_available,
             set_bpm: dj.set_bpm,
             library_total: total,
             library_pending: pending,
@@ -754,6 +765,11 @@ impl Core {
     /// Add an Audius track to the library and wait until it's streamed and analyzed.
     pub fn audius_add(self: &Arc<Self>, t: crate::audius::AudiusTrack) -> Result<i64> {
         let id = self.lib.add_audius(&t)?;
+        self.add_and_wait_ready(id, &t.title, "Audius", 90)
+    }
+
+    /// Wait until a just-added streamed track is analyzed (shared by all free sources).
+    fn add_and_wait_ready(self: &Arc<Self>, id: i64, title: &str, src: &str, wait_secs: u64) -> Result<i64> {
         let ready = |me: &Self| me.lib.track(id).map(|x| x.status);
         if ready(self).as_deref() != Some("ok") {
             if ready(self).as_deref() == Some("error") {
@@ -762,19 +778,49 @@ impl Core {
             self.refresh_counts();
             let _ = self.app.emit("library://changed", ());
             self.start_analysis();
-            self.log("system", format!("Streaming {} – {} from Audius…", t.artist, t.title));
+            self.log("system", format!("Streaming {title} from {src}…"));
             let t0 = Instant::now();
             loop {
                 match ready(self).as_deref() {
                     Some("ok") => break,
-                    Some("error") => return Err(anyhow!("couldn't stream or analyze {} from Audius", t.title)),
-                    _ if t0.elapsed() > Duration::from_secs(90) => return Err(anyhow!("Audius is taking too long — try again")),
+                    Some("error") => return Err(anyhow!("couldn't stream or analyze {title} from {src}")),
+                    _ if t0.elapsed() > Duration::from_secs(wait_secs) => return Err(anyhow!("{src} is taking too long — try again")),
                     _ => std::thread::sleep(Duration::from_millis(150)),
                 }
             }
             let _ = self.app.emit("library://changed", ());
         }
         Ok(id)
+    }
+
+    pub fn ia_search(&self, query: &str, limit: usize, min_seconds: f64) -> Result<Vec<crate::ia::IaTrack>> {
+        let mut res = crate::ia::search_min(query, limit, min_seconds)?;
+        for t in &mut res {
+            t.track_id = self.lib.stream_track_id(&format!("{}{}", crate::ia::SCHEME, crate::ia::raw_id(&t.id)));
+        }
+        Ok(res)
+    }
+
+    /// Add an Internet Archive file to the library and wait until it's streamed and analyzed.
+    pub fn ia_add(self: &Arc<Self>, t: crate::ia::IaTrack) -> Result<i64> {
+        let comment = format!("Internet Archive · {} · {}", t.license.as_deref().unwrap_or("see page"), t.url);
+        let id = self.lib.add_stream(&format!("{}{}", crate::ia::SCHEME, crate::ia::raw_id(&t.id)), &t.title, &t.artist, "Internet Archive", &t.genre, &comment, t.duration)?;
+        self.add_and_wait_ready(id, &t.title, "the Internet Archive", 90)
+    }
+
+    pub fn jam_search(&self, query: &str, limit: usize, min_seconds: f64) -> Result<Vec<crate::jam::JamTrack>> {
+        let mut res = crate::jam::search_min(query, limit, min_seconds)?;
+        for t in &mut res {
+            t.track_id = self.lib.stream_track_id(&format!("{}{}", crate::jam::SCHEME, crate::jam::raw_id(&t.id)));
+        }
+        Ok(res)
+    }
+
+    /// Add a Jamendo track to the library and wait until it's streamed and analyzed.
+    pub fn jam_add(self: &Arc<Self>, t: crate::jam::JamTrack) -> Result<i64> {
+        let comment = format!("Jamendo · {} · {}", t.license.as_deref().unwrap_or("see page"), t.url);
+        let id = self.lib.add_stream(&format!("{}{}", crate::jam::SCHEME, crate::jam::raw_id(&t.id)), &t.title, &t.artist, "Jamendo", &t.genre, &comment, t.duration)?;
+        self.add_and_wait_ready(id, &t.title, "Jamendo", 90)
     }
 
     // ------------------------------------------------------------ deck queues
@@ -2095,35 +2141,26 @@ impl Core {
 
     // ------------------------------------------------------------ AI cursor
 
-    /// Show an AI action on screen (the AI cursor) and wait until it has been acted out,
-    /// so the change lands exactly when the cursor "drops" it.
+    /// Show an AI action on screen (the AI cursor) without waiting for the animation:
+    /// gestures are display-only, the tool's real action runs immediately after.
     pub fn ai_gesture(&self, mut action: serde_json::Value) {
         if !self.settings.lock().ai.cursor {
             return;
         }
-        // window hidden / on another space: nobody would see it, don't wait for it
+        // window hidden / on another space: nobody would see it, don't show it
         if !self.cursor_alive.lock().map(|t| t.elapsed() < Duration::from_millis(1500)).unwrap_or(false) {
             return;
         }
-        let (tx, rx) = crossbeam_channel::bounded(1);
+        // Fire-and-forget: the tool's real action runs immediately; the cursor animation
+        // is display-only and plays afterwards in the background (the UI coalesces its
+        // queue if the AI fires faster than the animation).
         let id = {
             let mut g = self.gestures.lock();
-            g.0 += 1;
-            let id = g.0;
-            g.1.insert(id, tx);
-            id
+            *g += 1;
+            *g
         };
         action["id"] = serde_json::json!(id);
-        if self.app.emit("ai://action", action).is_ok() {
-            let _ = rx.recv_timeout(Duration::from_secs(8));
-        }
-        self.gestures.lock().1.remove(&id);
-    }
-
-    pub fn ai_gesture_done(&self, id: u64) {
-        if let Some(tx) = self.gestures.lock().1.remove(&id) {
-            let _ = tx.send(());
-        }
+        let _ = self.app.emit("ai://action", action);
     }
 
     /// rekordbox-style CUE: playing → back to cue and stop; paused off the cue → set cue here;
@@ -2355,7 +2392,7 @@ impl Core {
         self.log("dj", msg.clone());
 
         // let the AI refine the transition if it's free
-        let agent_free = self.claude.lock().is_some() && !self.dj.lock().agent_running;
+        let agent_free = agent::available(self) && !self.dj.lock().agent_running;
         if agent_free {
             agent::spawn_refine(self.clone(), cur, id, resolved.mix_out_bar, soon);
         }
@@ -2744,7 +2781,7 @@ impl Core {
         }
         let md = &st.decks[st.master];
         let remaining = if md.rate > 0.0 { (md.duration - md.pos) / md.rate } else { 0.0 };
-        let has_claude = self.claude.lock().is_some();
+        let has_claude = agent::available(self); // the configured AI CLI (Claude Code or OpenCode)
 
         let since = last.map(|t| t.elapsed()).unwrap_or(Duration::from_secs(9999));
         let auto_extend = self.settings.lock().ai.auto_extend;

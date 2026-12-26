@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { importFolderDialog, nSongs, useStore } from "../lib/api";
+import { api, importFolderDialog, nSongs, toast, useStore } from "../lib/api";
 import { Icon, type IconName } from "./ui";
 
 const KEY = "waddle.welcomed";
@@ -41,6 +41,17 @@ function Tile({ icon, color, name }: { icon: IconName; color: string; name: stri
 
 type Slide = { title: string; text: string; art: ReactNode; action?: ReactNode };
 
+/** AI choices offered on first setup; "none" is the skip (manual DJing) option. */
+type AiProvider = "opencode" | "claude" | "openai" | "openai_compatible" | "none";
+const AI_OPTIONS: { value: AiProvider; label: string }[] = [
+  { value: "opencode", label: "OpenCode" },
+  { value: "claude", label: "Claude Code" },
+  { value: "openai", label: "OpenAI API" },
+  { value: "openai_compatible", label: "OpenAI-compatible endpoint" },
+  { value: "none", label: "No AI (skip)" },
+];
+type ConnInfo = Awaited<ReturnType<typeof api.connectionInfo>>;
+
 export function Welcome() {
   const open = useWelcome((s) => s.open);
   return open ? <Carousel /> : null;
@@ -49,7 +60,6 @@ export function Welcome() {
 function Carousel() {
   const [i, setI] = useState(0);
   const songs = useStore((s) => s.ui?.library_total ?? 0);
-  const ai = useStore((s) => !!s.ui?.agent_available);
   const box = useRef<HTMLDivElement>(null);
   const close = () => {
     try {
@@ -59,6 +69,80 @@ function Carousel() {
     }
     useWelcome.setState({ open: false });
   };
+
+  // first-setup AI choice: loading settings up front, saving on every pick so
+  // closing the tour (Skip, Esc, Start) keeps the selection
+  const [provider, setProvider] = useState<AiProvider | null>(null);
+  const [conn, setConn] = useState<ConnInfo | null>(null);
+  const [savingAi, setSavingAi] = useState(false);
+  const knownProvider = (p: string): AiProvider =>
+    AI_OPTIONS.some((o) => o.value === p) ? (p as AiProvider) : "claude";
+  useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => setProvider(knownProvider(s.ai.provider)))
+      .catch(() => {});
+    api
+      .connectionInfo()
+      .then(setConn)
+      .catch(() => {});
+  }, []);
+  const chooseAi = async (p: AiProvider) => {
+    if (savingAi) return;
+    setProvider(p);
+    setSavingAi(true);
+    try {
+      const s = await api.getSettings();
+      s.ai.provider = p;
+      await api.saveSettings(s);
+      api
+        .connectionInfo()
+        .then(setConn)
+        .catch(() => {});
+    } catch (e) {
+      toast(String(e));
+      api
+        .getSettings()
+        .then((s) => setProvider(knownProvider(s.ai.provider)))
+        .catch(() => {});
+    } finally {
+      setSavingAi(false);
+    }
+  };
+  const aiReady = (v: AiProvider) =>
+    !!conn &&
+    ((v === "opencode" && !!conn.opencode_path) ||
+      (v === "claude" && !!conn.claude_path) ||
+      (v === "openai" && conn.openai_configured) ||
+      (v === "openai_compatible" && conn.openai_compatible_configured));
+  const aiStatus = (v: AiProvider) => {
+    if (!conn) return "";
+    if (v === "none") return "skip";
+    if (aiReady(v)) return v === "openai" || v === "openai_compatible" ? "configured" : "found";
+    return v === "openai" || v === "openai_compatible" ? "not set up" : "not found";
+  };
+  const openPrefsAi = () => {
+    close();
+    useStore.setState({ prefsTab: "ai", showPrefs: true });
+  };
+  const providerLabel = provider ? (AI_OPTIONS.find((o) => o.value === provider)?.label ?? "") : "";
+  const aiAction: ReactNode = !provider ? (
+    <span className="wl-ai-note">Checking your AI setup…</span>
+  ) : savingAi ? (
+    <span className="wl-ai-note">Saving…</span>
+  ) : provider === "none" ? (
+    <span className="wl-ai-note">No AI selected — mix manually, change anytime in Preferences</span>
+  ) : aiReady(provider) ? (
+    <span className="wl-ok">
+      <Icon name="check" size={14} /> {providerLabel} is ready
+    </span>
+  ) : provider === "openai" || provider === "openai_compatible" ? (
+    <button className="btn" onClick={openPrefsAi}>
+      <Icon name="plug" size={14} /> Set up in Preferences
+    </button>
+  ) : (
+    <span className="wl-ai-note">{providerLabel} not found on this PC — install it or pick another</span>
+  );
 
   const slides: Slide[] = [
     {
@@ -98,27 +182,27 @@ function Carousel() {
       ),
     },
     {
-      title: "Ask for a set",
-      text: "The AI DJ picks the songs and mixes them live. Change your mind any time.",
+      title: "Choose your AI",
+      text: "Pick an AI to drive the DJ, or skip and mix manually. Change anytime in Preferences.",
       art: (
-        <div className="wl-chat">
-          <p className="me">Warm house for a rooftop, build slowly</p>
-          <p>
-            <img src="/penguin.svg" alt="" />
-            Starting easy at 121 BPM. The peak comes after sunset.
-          </p>
-          <p className="me">keep the vocals going longer</p>
+        <div className="wl-ai" role="radiogroup" aria-label="AI provider">
+          {AI_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={provider === o.value}
+              className={`wl-ai-opt ${provider === o.value ? "on" : ""}`}
+              onClick={() => chooseAi(o.value)}
+              disabled={savingAi}
+            >
+              <span className="wl-ai-name">{o.label}</span>
+              <span className={`wl-ai-status ${aiReady(o.value) ? "ok" : ""}`}>{aiStatus(o.value)}</span>
+            </button>
+          ))}
         </div>
       ),
-      action: ai ? (
-        <span className="wl-ok">
-          <Icon name="check" size={14} /> Claude Code is ready
-        </span>
-      ) : (
-        <button className="btn" onClick={() => (close(), useStore.getState().setShowConnect(true))}>
-          <Icon name="plug" size={14} /> Connect an AI
-        </button>
-      ),
+      action: aiAction,
     },
     {
       title: "Or mix it yourself",
