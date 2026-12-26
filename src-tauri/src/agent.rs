@@ -17,7 +17,39 @@ pub struct ClaudeInfo {
 }
 
 /// GUI apps on macOS don't inherit the shell PATH, so ask a login+interactive shell.
+/// Windows GUI apps do inherit PATH, so `where claude` is enough there.
 pub fn detect_claude() -> Option<ClaudeInfo> {
+    #[cfg(windows)]
+    {
+        let env_path = std::env::var("PATH").unwrap_or_default();
+        // First `where` hit that Windows can actually launch: npm shims list the
+        // extensionless launcher first, and CreateProcess cannot run it.
+        if let Ok(out) = Command::new("where").arg("claude").output() {
+            if out.status.success() {
+                let s = String::from_utf8_lossy(&out.stdout);
+                let lines: Vec<&str> = s.lines().map(str::trim).filter(|p| !p.is_empty()).collect();
+                let hit = lines
+                    .iter()
+                    .find(|p| {
+                        let l = p.to_ascii_lowercase();
+                        l.ends_with(".exe") || l.ends_with(".cmd") || l.ends_with(".bat")
+                    })
+                    .or_else(|| lines.first());
+                if let Some(p) = hit {
+                    return Some(ClaudeInfo { path: PathBuf::from(p), env_path });
+                }
+            }
+        }
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let c = PathBuf::from(appdata).join("npm").join("claude.cmd");
+            if c.exists() {
+                return Some(ClaudeInfo { path: c, env_path });
+            }
+        }
+        None
+    }
+    #[cfg(not(windows))]
+    {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut env_path = std::env::var("PATH").unwrap_or_default();
     let mut found: Option<PathBuf> = None;
@@ -57,6 +89,7 @@ pub fn detect_claude() -> Option<ClaudeInfo> {
         }
     }
     found.map(|path| ClaudeInfo { path, env_path })
+    }
 }
 
 const DJ_SYSTEM: &str = r#"You are the resident AI DJ inside Waddle, a desktop DJ app. You control the decks ONLY through the waddle MCP tools. You run headless: nobody will answer questions, so make confident decisions and keep going until your job is done.

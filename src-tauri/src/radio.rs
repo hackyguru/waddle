@@ -7,7 +7,10 @@
 //! Basecamp on the same Mac), and the mix goes: engine tap → ffmpeg (AAC) → Booth → Tor.
 
 use std::io::{BufRead, Read, Write};
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt as WindowsCommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
@@ -22,8 +25,10 @@ use sha2::{Digest, Sha256};
 
 use crate::recorder::RecTap;
 
-/// Booth and logosctl have a build for this Mac (Apple silicon only).
-pub const AVAILABLE: bool = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+/// Booth and logosctl have a build for this Mac (Apple silicon) or for Windows x86_64 —
+/// but the Booth modules (.lgx) upstream only ship darwin/linux variants, so on Windows
+/// setup is refused with a clear message until upstream publishes Windows variants.
+pub const AVAILABLE: bool = cfg!(any(all(target_os = "macos", target_arch = "aarch64"), all(target_os = "windows", target_arch = "x86_64")));
 
 pub(crate) struct Asset {
     pub file: &'static str,
@@ -32,16 +37,28 @@ pub(crate) struct Asset {
     pub sha256: &'static str,
 }
 
+#[cfg(not(target_os = "windows"))]
 const RUNTIME: &str = "logosctl-aarch64-macos";
+#[cfg(target_os = "windows")]
+const RUNTIME: &str = "logosctl-x86_64-windows";
 
 /// The runtime first, then modules in the order they depend on each other.
+#[cfg(not(target_os = "windows"))]
+const FIRST: Asset = Asset {
+    file: "logosctl.tar.gz",
+    url: "https://github.com/logos-co/logos-logoscore-cli/releases/download/0.4.0/logosctl-aarch64-macos.tar.gz",
+    size: 145_763_533,
+    sha256: "6ef53497a62ef66dc08c0bfb8259f7aecdb59f0f0d2a97674e16335b0e67d6a3",
+};
+#[cfg(target_os = "windows")]
+const FIRST: Asset = Asset {
+    file: "logosctl.zip",
+    url: "https://github.com/logos-co/logos-logoscore-cli/releases/download/0.4.0/logosctl-x86_64-windows.zip",
+    size: 114_185_352,
+    sha256: "f653cb356483fd57c65d1e1d7de622d6866587088efeb14d0dbc28c60d29fbe5",
+};
 const ASSETS: &[Asset] = &[
-    Asset {
-        file: "logosctl.tar.gz",
-        url: "https://github.com/logos-co/logos-logoscore-cli/releases/download/0.4.0/logosctl-aarch64-macos.tar.gz",
-        size: 145_763_533,
-        sha256: "6ef53497a62ef66dc08c0bfb8259f7aecdb59f0f0d2a97674e16335b0e67d6a3",
-    },
+    FIRST,
     Asset {
         file: "libp2p_module.lgx",
         url: "https://github.com/logos-co/logos-modules-release/releases/download/libp2p_module-v1.1.2/libp2p_module-1.1.2.lgx",
@@ -80,6 +97,9 @@ const ASSETS: &[Asset] = &[
     },
 ];
 /// Bump when ASSETS change: an older setup is then made again (the station's identity is kept).
+#[cfg(windows)]
+const SETUP_VERSION: &str = "2";
+#[cfg(not(windows))]
 const SETUP_VERSION: &str = "1";
 
 /// Away from Booth's usual ports, so a Basecamp on this Mac can be on air too; moved further up
@@ -134,6 +154,8 @@ pub enum Step {
 #[derive(Serialize, Clone, Default, Debug)]
 pub struct Status {
     pub available: bool,
+    /// Setup can actually succeed here (not yet on Windows: no upstream Booth modules).
+    pub installable: bool,
     pub phase: Phase,
     /// Connecting: what it's waiting for.
     pub step: Step,
@@ -183,7 +205,7 @@ impl Radio {
         let r = Radio {
             dir,
             hooks,
-            status: Mutex::new(Status { available: AVAILABLE, download: ASSETS.iter().map(|a| a.size).sum(), ..Default::default() }),
+            status: Mutex::new(Status { available: AVAILABLE, installable: cfg!(not(target_os = "windows")), download: ASSETS.iter().map(|a| a.size).sum(), ..Default::default() }),
             started: Mutex::new(None),
             cancel: AtomicBool::new(false),
             ports: AtomicU16::new(0),
@@ -212,7 +234,8 @@ impl Radio {
         self.dir.join("running")
     }
     fn ctl(&self) -> PathBuf {
-        self.dir.join(RUNTIME).join("bin/logosctl")
+        let exe = if cfg!(target_os = "windows") { "logosctl.exe" } else { "logosctl" };
+        self.dir.join(RUNTIME).join("bin").join(exe)
     }
     fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
@@ -221,7 +244,7 @@ impl Radio {
     /// Run `work` in the background if nothing else is running.
     fn begin(self: &Arc<Self>, from: &[Phase], phase: Phase, work: impl FnOnce(&Radio) -> Result<()> + Send + 'static) -> Result<()> {
         if !AVAILABLE {
-            bail!("Logos radio needs a Mac with Apple silicon");
+            bail!("Logos radio needs an Apple-silicon Mac or Windows");
         }
         {
             let mut s = self.status.lock();
@@ -266,6 +289,9 @@ impl Radio {
     }
 
     fn install(&self) -> Result<()> {
+        if cfg!(target_os = "windows") {
+            bail!("Logos radio on Windows is blocked upstream: the Booth modules ship only for macOS/Linux — no station can go live yet");
+        }
         let dl = self.dir.join("download");
         std::fs::create_dir_all(&dl)?;
         std::fs::create_dir_all(self.dir.join("home"))?;
@@ -281,7 +307,22 @@ impl Radio {
             download(a, &dl, &|| self.cancelled(), &|n| self.status.lock().progress = 0.8 * (before + n) as f32 / total as f32)?;
             before += a.size;
         }
+        #[cfg(not(target_os = "windows"))]
         let out = Command::new("/usr/bin/tar").arg("-xzf").arg(dl.join(ASSETS[0].file)).arg("-C").arg(&self.dir).output()?;
+        #[cfg(target_os = "windows")]
+        let out = {
+            // System32 bsdtar reads the zip; a PATH tar (e.g. Git for Windows) may not.
+            let tar = std::env::var_os("SystemRoot").map(|r| PathBuf::from(r).join("System32").join("tar.exe")).filter(|p| p.exists());
+            match tar {
+                Some(t) => Command::new(t),
+                None => Command::new("tar"),
+            }
+            .arg("-xf")
+            .arg(dl.join(ASSETS[0].file))
+            .arg("-C")
+            .arg(&self.dir)
+            .output()?
+        };
         if !out.status.success() {
             bail!("couldn't unpack the download: {}", String::from_utf8_lossy(&out.stderr).trim());
         }
@@ -378,13 +419,33 @@ impl Radio {
             let _ = std::fs::remove_file(self.marker());
             return;
         }
-        let env = self.command();
-        let mut c = Command::new("/bin/sh");
-        c.args(["-c", "\"$0\" call radio_module stopStream; \"$0\" daemon stop; rm -f \"$1\""]).arg(self.ctl()).arg(self.marker());
-        c.envs(env.get_envs().filter_map(|(k, v)| Some((k, v?)))).current_dir(&self.dir);
-        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
-        if let Ok(mut child) = c.spawn() {
-            std::thread::spawn(move || child.wait());
+        #[cfg(windows)]
+        {
+            // Detached helper script, not an in-process thread: ours dies with the app on
+            // quit, the script runs to completion after we are gone.
+            let script = self.dir.join("stop-daemon.cmd");
+            let body = format!("@echo off\r\n\"{}\" call radio_module stopStream\r\n\"{}\" daemon stop\r\ndel /q \"{}\"\r\n", self.ctl().display(), self.ctl().display(), self.marker().display());
+            if std::fs::write(&script, body).is_ok() {
+                let mut c = Command::new("cmd.exe");
+                c.args(["/c", &script.to_string_lossy()])
+                    .envs(self.command().get_envs().filter_map(|(k, v)| Some((k, v?))))
+                    .current_dir(&self.dir);
+                c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+                c.creation_flags(0x0000_0200 | 0x0800_0000); // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+                let _ = c.spawn();
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let env = self.command();
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", "\"$0\" call radio_module stopStream; \"$0\" daemon stop; rm -f \"$1\""]).arg(self.ctl()).arg(self.marker());
+            c.envs(env.get_envs().filter_map(|(k, v)| Some((k, v?)))).current_dir(&self.dir);
+            c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            c.process_group(0);
+            if let Ok(mut child) = c.spawn() {
+                std::thread::spawn(move || child.wait());
+            }
         }
     }
 
@@ -551,7 +612,8 @@ impl Radio {
     }
 
     fn ffmpeg(&self) -> PathBuf {
-        self.dir.join("session/modules/radio_module/bin/ffmpeg")
+        let exe = if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" };
+        self.dir.join("session/modules/radio_module/bin").join(exe)
     }
 }
 

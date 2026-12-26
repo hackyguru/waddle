@@ -71,7 +71,12 @@ function Logos({ r }: { r: RadioStatus }) {
     run(api.radioStart(name.trim(), secret ? password : undefined));
   };
   if (r.phase === "none")
-    return (
+    return r.installable === false ? (
+      <>
+        <p>Logos radio can't run on Windows yet: the Booth modules upstream ship only for macOS/Linux.</p>
+        <Err>{r.error}</Err>
+      </>
+    ) : (
       <>
         <button className="radio-go" title="Takes about 800 MB on disk" onClick={() => run(api.radioSetup())}>
           Download <small>{mb(r.download)}, once</small>
@@ -142,7 +147,14 @@ function PlatformForm({ p, s }: { p: PlaceInfo & { id: Platform }; s: StreamStat
   const go = () => ok && run(api.streamStart(p.id, { server: server.trim(), key: key.trim(), name: name.trim() }).then(() => setKey("")));
   const enter = (e: { key: string }) => e.key === "Enter" && go();
   if (s.phase === "none")
-    return (
+    return s.download === 0 ? (
+      <>
+        <p>
+          Streaming needs ffmpeg on this PC: install it with <code>winget install Gyan.FFmpeg</code>, then restart Waddle.
+        </p>
+        <Err>{s.error}</Err>
+      </>
+    ) : (
       <>
         <button className="radio-go" onClick={() => run(api.streamSetup())}>
           Download encoder <small>{mb(s.download)}, once</small>
@@ -224,7 +236,7 @@ export function LiveButton() {
           : idle(r.phase) && idle(s.phase)
             ? "Live"
             : "Connecting";
-  const places = PLACES.filter((p) => (p.id === "logos" ? r.available : s.available));
+  const places = PLACES.filter((p) => (p.id === "logos" ? r.available : s.available && (s.video !== false || p.id === "icecast")));
   const place = places.find((p) => p.id === at);
   const state = (p: PlaceInfo) => {
     const x = p.id === "logos" ? r : s.platform === p.id ? s : null;
@@ -258,6 +270,7 @@ export function LiveButton() {
                   <Icon name="chevronRight" size={13} />
                 </button>
               ))}
+              {s.video === false && <p>Video platforms (Twitch, YouTube, Kick, Mixcloud) are macOS-only for now; Icecast works here.</p>}
               <p>Only stream music you have the rights to.</p>
             </div>
           ) : (

@@ -1,4 +1,4 @@
-# Waddle lyrics worker: keeps Whisper (large-v3-turbo, on the Mac GPU via MLX) loaded and
+# Waddle lyrics worker: keeps Whisper (large-v3-turbo: MLX on Apple silicon, faster-whisper CPU int8 elsewhere) loaded and
 # transcribes a song's separated vocals with a time for every word, so you can find a lyric and
 # loop it on the beat.
 #
@@ -9,7 +9,7 @@ import json, math, os, re, sys, traceback
 import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
 
-MODEL = os.environ.get("DJP_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
+MODEL = os.environ.get("DJP_WHISPER_MODEL")  # engine-specific default below
 # things Whisper says over silence
 HALLUCINATIONS = {"thank you", "thanks for watching", "thank you for watching", "you", "bye", "subtitles by the amaraorg community"}
 
@@ -19,9 +19,37 @@ def say(**k):
     sys.stdout.flush()
 
 
-import mlx_whisper  # noqa: E402
+def _load_engine():
+    global MODEL, ENGINE, _fw
+    wanted = MODEL  # DJP_WHISPER_MODEL, if set
+    mlx_exc = None
+    try:
+        import mlx_whisper  # noqa: F401  (Apple silicon)
 
-mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=MODEL, language="en")  # load (first time: download)
+        MODEL = wanted or "mlx-community/whisper-large-v3-turbo"
+        mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=MODEL, language="en")  # load (first time: download)
+        ENGINE = "mlx"
+        return
+    except Exception as ex:
+        mlx_exc = ex
+        traceback.print_exc()  # → lyrics.log (the worker's stderr)
+    try:
+        from faster_whisper import WhisperModel
+
+        # an MLX repo id handed to CTranslate2 would fail: fall back to the portable default
+        MODEL = wanted if (wanted and not wanted.startswith("mlx-community/")) else "large-v3-turbo"
+        _fw = WhisperModel(MODEL, device="cpu", compute_type="int8")  # load (first time: download)
+    except Exception as ex2:
+        raise RuntimeError(f"MLX Whisper failed ({mlx_exc!r}); the faster-whisper fallback failed too: {ex2}") from ex2
+    ENGINE = "faster-whisper"
+
+
+try:
+    _load_engine()
+except Exception as ex:
+    traceback.print_exc()  # → lyrics.log (the worker's stderr)
+    say(error=f"lyrics engine failed to start: {type(ex).__name__}: {ex}")
+    raise SystemExit(1)
 say(ready=True)
 
 
@@ -55,13 +83,19 @@ for line in sys.stdin:
         job = json.loads(line)
     except Exception:
         continue
-    jid = job["id"]
+    jid = job.get("id")
     try:
+        if jid is None:
+            raise ValueError("job has no id")
         x, sr = sf.read(job["vocals"], dtype="float32", always_2d=True)
         x = x.mean(1)
         g = math.gcd(16000, sr)
         x16 = resample_poly(x, 16000 // g, sr // g).astype(np.float32)
-        r = mlx_whisper.transcribe(x16, path_or_hf_repo=MODEL, word_timestamps=True, condition_on_previous_text=False)
+        if ENGINE == "mlx":
+            r = mlx_whisper.transcribe(x16, path_or_hf_repo=MODEL, word_timestamps=True, condition_on_previous_text=False)
+        else:
+            segs, info = _fw.transcribe(x16, language="en", word_timestamps=True, condition_on_previous_text=False, beam_size=1)
+            r = {"language": info.language, "segments": [{"text": s.text, "words": [{"start": w.start, "end": w.end, "word": w.word} for w in (s.words or [])]} for s in segs]}
         # loudness of the vocal (50 ms frames): words over silence are made up
         hop = 800
         n = len(x16) // hop

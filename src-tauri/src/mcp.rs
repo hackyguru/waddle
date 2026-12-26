@@ -913,13 +913,18 @@ fn call_tool(core: &Arc<Core>, name: &str, a: &Value) -> Result<Value, String> {
             Ok(json!({"ok": true}))
         }
         "import_music" => {
-            let home = std::env::var("HOME").unwrap_or_default();
+            let home = if cfg!(target_os = "windows") {
+                std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"))
+            } else {
+                std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))
+            }
+            .unwrap_or_default();
             let paths: Vec<std::path::PathBuf> = a["paths"]
                 .as_array()
                 .ok_or("paths required")?
                 .iter()
                 .filter_map(|v| v.as_str())
-                .map(|raw| match raw.strip_prefix("~/") {
+                .map(|raw| match raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
                     Some(rest) => std::path::Path::new(&home).join(rest),
                     None => std::path::PathBuf::from(raw),
                 })
